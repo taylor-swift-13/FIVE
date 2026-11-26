@@ -1,10 +1,10 @@
 # Rocq 证明证据与最终验收
 
-five-align 交付模型、来源审计、spec-map 与待证目标；本文件规定 five-rocq 产出的证明证据以及 five-verify 的验收要求。模型生成阶段不要求这些定理已完成。
+five-align 交付模型、来源审计、待证目标及适用的 spec-map；本文件规定 five-verify 产出的证明证据以及 five-e2e 的验收要求。模型生成阶段不要求这些定理已完成。
 
 ## 全执行对应证据
 
-`execution-contract.json` 使用既有八类全执行义务。声明和对应关系由 align 交接；证明由 rocq 完成。最终声称全域执行对应时，每条必须 proof-backed、status proved，域与冻结 request 一致且 domain_restrictions 为空：
+`execution-contract.json` 使用既有八类全执行义务。模型接口和来源由 align 交接，问题由构造 skill 冻结，证明由 five-verify 完成。最终声称全域执行对应时，每条必须 proof-backed、status proved，域与冻结 request 一致且 domain_restrictions 为空：
 
 ```text
 execution_backend: compcert-csyntax-cexec
@@ -18,12 +18,12 @@ execution_entry 绑定生成的 Execution.v/module/entry；source_semantics.sour
 
 ## CBMC 独立重验结果
 
-align 的 `spec-map.json` 是属性映射；rocq 在实际证明或反驳后输出 `spec-recheck.json`，schema 为 `five-cbmc-rocq-recheck/1`：
+由[共享案例契约](case-contract.md#cbmc-recheck-scope)确定重验范围。`selected` 或 `all` 时，align 的 `spec-map.json` 提供属性映射，five-verify 在实际证明或反驳后输出 `spec-recheck.json`，schema 为 `five-cbmc-rocq-recheck/1`：
 
 - request_sha256、backend_manifest_sha256 绑定同一请求和模型。
 - verification_method 为 traditional-bounded-model-checking。
 - cbmc_run、cbmc_command_id、cbmc_json 指向真实 CBMC 命令和原始 JSON stdout；cbmc_input_sha256 覆盖实际原 C/harness 等输入。
-- properties 覆盖全部实际 property ID，不漏项、不重复。scope 保留原前条件、位置、内存区域、调用/展开范围和观察；theorem 是模型侧真实命题，evidence 是证明记录。
+- properties 恰好覆盖请求重验的原始 ID 集合。`all` 取原始 CBMC 运行的全部 ID，`selected` 取指定子集。scope 保留原前条件、位置、内存区域、调用/展开范围和观察；theorem 是模型侧真实命题，evidence 是证明记录。
 - 只有独立证据成立时才标 proved/refuted。现有完整重验门禁要求 SUCCESS 对应 proved、FAILURE 对应 refuted；UNKNOWN、超时、未完成或语义差异只能记 pending/gap，不能进入完整通过状态。
 - 实际 FAILURE 的 counterexample_replay 绑定原始 trace、输入位/字节、出错操作和修改前缀。可用 Csem 执行关系证明复现，不要求直接 vm_compute。未复现不伪造 reproduced。反例证实表示原属性不成立。
 
@@ -41,15 +41,15 @@ CBMC 结论不是 Rocq 的公理，也不能以纯功能模型的相似断言代
 python3 scripts/compcert-verify.py gate --request request.json \
   --request-sha256 FROZEN_HASH --contract execution-contract.json \
   --manifest _build/compcert/case/compcert-manifest.json \
-  --spec-recheck spec-recheck.json
+  --recheck-mode all --spec-recheck spec-recheck.json
 ```
 
-门禁实施新鲜来源审计、外部支持清单检查、全执行对应证明记录检查、实际 CBMC 属性的 Rocq 重验及问题关闭核查。不要求 agent 审批。最终验证统一使用 `compcert-verify.py gate`，不作为 align 的生成阶段验收条件。
+上述命令验收全量重验。选择子集时，改用 `--recheck-mode selected`，为每个选定 ID 传入一次 `--property-id ID`，保留 `--spec-recheck PATH`。不做重验时传入 `--recheck-mode none`，省略结果文件和 ID。历史命令只传重验结果且冻结请求未声明范围时，仍按全量验收。全执行对应的来源审计、外部支持清单和内核证据按原要求验收。门禁用于证明完成后的交付。
 
 门禁接受的范围是执行层与 CBMC 重验；独立的无错误、终止性和高层功能目标应另外核对相应 Rocq 定理的量词、前条件、实际证明/内核证据和当前依赖。不能因为 gate accepted 就把这些目标自动标为 proved。没有完整证据时给出范围明确的阶段报告和 pending 项。
 
 ## Gold-standard completion and observation boundary
 
-The [shared case contract](case-contract.md) and its examples index define the normative problem/attempt layout. Validate the active attempt, preserving historical attempts and their original outcomes. A whole-task `COMPLETE` requires closure of every requested goal and every actual CBMC property ID under its original conditions, plus successful independent receipts bound to the exact current statements and dependencies. Checking one replacement assertion or a selected subset cannot close the original ledger. Counterexample replay may close an actual failed property as `refuted`, never as program correctness; unexplained UNKNOWN or semantic mismatch stays pending/gap. Generation-only requests correctly stop with declared pending obligations.
+The [shared case contract](case-contract.md) and its examples index define the normative problem/attempt layout. Validate the active attempt, preserving historical attempts and their original outcomes. A completed proof request requires closure of every requested goal and every requested original CBMC ID under its original conditions, with independent receipts bound to the current statements and dependencies. Only full coverage of the original ledger establishes an all-ID recheck. Counterexample replay may close an actual failed property as `refuted`, never as program correctness; unexplained UNKNOWN or semantic mismatch stays pending/gap. Generation-only requests correctly stop with declared pending obligations.
 
 Memory-property statements must identify target representation and endian, source/destination ranges, CompCert `memval`/`Mem.loadbytes` interpretation, actual write prefix, and frame conditions. A numerical equality alone does not establish byte-copy or assertion-expression properties. All-reachable-state safety and all-successor termination remain distinct from finite executions or existence of a normal return. Metadata and a successful gate do not replace review of those quantifiers or additional requested goals.

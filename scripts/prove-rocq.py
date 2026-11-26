@@ -16,7 +16,7 @@ def main():
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     sources=[p.resolve() for p in args.files]
-    record=Run.start(root/'runs','five-rocq',[(f'rocq-input-{i}',p) for i,p in enumerate(sources)],
+    record=Run.start(root/'runs','five-verify',[(f'rocq-input-{i}',p) for i,p in enumerate(sources)],
         {'namespace':args.namespace,'domain':'The supplied Rocq definitions and theorem quantifiers',
          'inputs':'One or many Rocq modules; no C/CBMC prerequisite',
          'remaining_obligations':['Kernel checking is relative to imported assumptions; inspect the assumptions audit.']})

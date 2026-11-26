@@ -2,7 +2,11 @@
 
 ## Gold-standard authority and layout
 
-[Examples index](../../../../examples/README.md), [sum3](../../../../examples/models/sum3/README.md), [sum2](../../../../examples/models/sum2/README.md), and [cross-model relations](../../../../examples/relations/) are the normative, maintained artifact examples for all future FIVE verification work. Read the relevant concrete reference before creating artifacts. Their format is authoritative; their particular inputs, preconditions and outcomes do not constrain another user's problem.
+Follow the [model and relation proof reference](../../../../examples/reference/model/README.md) for Rocq model proofs and the [CBMC recheck reference](../../../../examples/reference/cbmc-recheck/README.md) for independent rechecks. Both reference the existing [sum3](../../../../examples/models/sum3/README.md) artifacts. The [examples index](../../../../examples/README.md) also links the [sum2](../../../../examples/models/sum2/README.md) and [cross-model](../../../../examples/relations/) examples. Read the reference for the requested deliverable.
+
+[five-e2e](../../five-e2e/SKILL.md) runs the full C workflow in this order: [five-prepare](../../five-prepare/SKILL.md), [five-cbmc](../../five-cbmc/SKILL.md), [five-align](../../five-align/SKILL.md), [five-problem](../../five-problem/SKILL.md), then [five-verify](../SKILL.md). The first three are independent skills. For an existing case, reuse the handoffs whose input hashes, target and scope match. A request limited to a frozen problem consumes its existing inputs; missing prerequisites are reported to the caller. Pure Rocq problems consume their models directly.
+
+The original instructions for the first three stages use the previous names for downstream roles. Read their references to `five-rocq` as [five-problem](../../five-problem/SKILL.md) for freezing questions and [five-verify](../SKILL.md) for solving them. Read their references to `five-verify` as an end-to-end coordinator or final reviewer as [five-e2e](../../five-e2e/SKILL.md). Paths to the shared contracts under `five-verify/references/` still apply.
 
 The outer case location is project-selected. Its internal C workflow has exactly four stage output directories, in dependency order:
 
@@ -11,18 +15,45 @@ The outer case location is project-selected. Its internal C workflow has exactly
   prepare/{source/,report/,handoff.json}
   cbmc/{harness.c,report/,handoff.json}   # actual harness/log filenames follow the examples
   align/{model/,report/,handoff.json}   # generated declarations remain model artifacts
-  rocq/{support/,report/,handoff.json,spec-recheck.json}
+  rocq/{support/,report/,handoff.json}
+    spec-recheck.json                    # selected or all
     no_error/{problem/,attempts/001/}
     termination/{problem/,attempts/001/}
-    cbmc_recheck/{problem/,attempts/001/}
+    cbmc_recheck/problem/                 # third base question
+    cbmc_recheck/attempts/001/            # only after a requested verification attempt
 <examples-or-project>/relations/<relation>/{problem/,attempts/001/}
 ```
 
-Each stage has `report/report.md`, `report/costs.json` and `handoff.json`; the handoff binds input/output roles, paths and SHA-256. Preserve tool manifests where actually produced. Paths below such as `source/`, `model/` and generated `proof/` are relative to their owning stage: prepared source is `prepare/source/`, generated AST is `align/model/Source.v`, and generated obligation scaffolding is `align/model/proof/`. Actual proofs belong under `rocq/<problem>/attempts/`, never in place of the immutable generated model. Shared evidence may live elsewhere if a resolvable hash-bound reference identifies it.
+The two references preserve previously accepted answers. The verifier records its method in each new attempt. Link the method’s evidence from the existing stage handoff and report. Each stage has `report/report.md`, `report/costs.json` and `handoff.json`; the handoff binds input/output roles, paths and SHA-256. Preserve tool manifests where actually produced. Paths below such as `source/`, `model/` and generated `proof/` are relative to their owning stage: prepared source is `prepare/source/`, generated AST is `align/model/Source.v`, and generated obligation scaffolding is `align/model/proof/`. Actual proofs belong under `rocq/<problem>/attempts/`, never in place of the immutable generated model. Shared evidence may live elsewhere if a resolvable hash-bound reference identifies it.
 
 For a complete C workflow, freeze source, dependencies, verification request, requested properties/conditions/bounds and target before checking; preserve every actual emitted property ID in the CBMC handoff before mapping. `prepare/handoff.json` is CBMC input; `cbmc/handoff.json` is align input; `align/handoff.json` is Rocq input. Each next stage verifies status and hashes of all transitive artifacts it consumes. The prepared C and bindings are identical throughout. Missing request/input or changed hashes block dependent work instead of silently substituting inputs. Pure model generation and pure Rocq requests run only the applicable stages; record others `not_run` or `not_applicable`, without fabricating source, CBMC runs or proofs. Standalone align may generate a model without CBMC, recording mapping as not applicable.
 
-Status describes evidence: `not_run`, `not_applicable`, `blocked`, `pending`, `failed`, `proved` or `refuted` as applicable. A generation stage can finish with explicitly pending proofs when generation alone was requested. A real counterexample with checked replay can complete a requested refutation; this is never program correctness. Do not claim whole-task `COMPLETE` while any requested goal, actual CBMC property ID or required independent receipt remains open. Report the actual result and remaining items; unobserved cost figures are `null`, with reasons, and observed figures are `recorded`. Do not label a user-facing result summary `partial`; raw telemetry status is preserved unchanged.
+Status describes evidence: `not_run`, `not_applicable`, `blocked`, `pending`, `failed`, `proved` or `refuted` as applicable. A generation stage can finish with explicitly pending proofs when generation alone was requested. A real counterexample with checked replay can complete a requested refutation; this is never program correctness. Do not claim whole-task `COMPLETE` while a requested goal, a CBMC property selected for independent Rocq recheck, or a required receipt remains open. Report the actual result and remaining items; unobserved cost figures are `null`, with reasons, and observed figures are `recorded`. Do not label a user-facing result summary `partial`; raw telemetry status is preserved unchanged.
+
+## Request scope
+
+Identify the target `function` by name and source/model, or by a case or frozen problem path that uniquely identifies the entry. For a cross-model `relation`, identify the other participating entries. The caller may give the relation as a property in natural language or name a frozen relation. Natural-language scope instructions and explicit lists have the same meaning.
+
+| Scope | When omitted for a function | When supplied |
+|---|---|---|
+| `generate` (five-problem) | `no_error`, `termination`, `cbmc_recheck`, plus the relation the caller supplied, if any | Author exactly the listed goals. `[]` skips authoring. |
+| `prove` (five-verify) | `no_error`, `termination`, plus the relation the caller supplied, if any | Solve exactly the listed frozen goals. `[]` skips solving. A request naming a specific frozen problem selects that problem. |
+
+[five-e2e](../../five-e2e/SKILL.md) resolves the two lists independently. A relation supplied as context is included only when the corresponding default or explicit list selects it. A missing question can be authored only when it is within the generation scope. Identify any unresolved dependency. Directory contents and prior runs never enlarge either list. Skipped operations create no problem, attempt or operation-specific cost record.
+
+## CBMC recheck scope
+
+Keep the full original CBMC ledger, harness, bounds and counterexamples in `cbmc/`. The optional recheck adds an independent Rocq claim about specified CBMC properties. Use the original CBMC output to identify properties selected for independent proof. The ordinary C check and the align-stage mapping of available original properties keep their existing scope. Carry the same `cbmc_recheck` object in `align/handoff.json` and `rocq/handoff.json`. Match it against the frozen request when the request declares it. Preserve historical frozen requests.
+
+| Request | Value of `cbmc_recheck` | Expected evidence |
+|---|---|---|
+| New case with no recheck request | `{"mode":"none"}` | Keep the question and its authoring cost if its generation was requested. Omit recheck attempts, recheck results and verification costs. |
+| Named properties or counterexamples | `{"mode":"selected","property_ids":["main.assertion.1"]}` | Give a nonempty list of distinct original IDs. Map and independently check every selected ID. Report coverage as selected IDs over all emitted IDs. |
+| Explicit full recheck | `{"mode":"all"}` | Map and independently check every original ID. `sum3` illustrates this mode. |
+
+The base CBMC recheck question belongs in `rocq/cbmc_recheck/problem/`. Its presence alone does not request a verification run. When original CBMC properties are available, five-align publishes their model-side mapping at the path bound by its handoff. A selected or full proof consumes the corresponding entries. With no original CBMC input, standalone align records the mapping as not applicable. After verification, five-verify publishes the numbered attempt and its `rocq/spec-recheck.json` index. Missing original inputs or open selected obligations prevent acceptance of that scope. Unselected IDs retain their original CBMC outcomes. Do not count them as Rocq proved, pending or refuted. Preserve prior runs, evidence and costs when a later request chooses a different scope. Existing full-recheck examples retain their full acceptance requirements.
+
+No-error, termination, and requested functional relations have their own obligations and evidence. A CBMC outcome can support a claim under its recorded BMC bounds; using the same property as a premise of a Rocq proof requires an independently established Rocq lemma.
 
 ## 固定交接接口
 
@@ -33,8 +64,9 @@ Status describes evidence: `not_run`, `not_applicable`, `blocked`, `pending`, `f
 | five-prepare | 原 C、入口、目标语义、依赖及用户要求；输入可来自案例外 | `prepare/source/<entry>.c`、实际依赖和 `prepare/source/bindings.json`；在报告/handoff 固定准备结果和限制，供 CBMC 与 align 消费 |
 | five-cbmc | 已准备的 `prepare/source/`、bindings、入口和用户指定检查性质/界限 | `cbmc/` 的 harness、命令、属性、假设、范围、结果及实际反例，handoff 索引并标明状态；交给 align |
 | five-align | 已准备的 `prepare/source/` 和 bindings；若映射 CBMC 规约，还需实际 `cbmc/` 属性与范围 | `align/model/preprocessed.i`、`align/model/Source.v`、`align/model/Execution.v`、生成的三个 `align/model/proof/*.v`、来源审计及适用时由 handoff 的 spec-map 角色绑定的属性映射，供 rocq 使用；未运行 CBMC 不阻塞模型生成 |
-| five-rocq | 一个或多个已有 Rocq 模型及用户目标；CompCert 任务还读 align 的模型、义务和映射 | 前条件、规约、证明和假设、内核证据及适用时 `rocq/spec-recheck.json`，交给 verify；纯 Rocq 无需 C 或 CBMC |
-| five-verify | 用户目标和案例清单；分别读取所请求阶段的实际交付 | 调度与接口检查，引用四阶段 `report/` 并更新案例汇总（不新增第五个阶段目录）、未完成项及去重后的成本；不将生成当证明 |
+| five-problem | 目标函数、可选关系与 `generate` | 只发布指定问题的 `problem/`，冻结目标、前条件、观察量、模型及出题成本 |
+| five-verify | 目标函数、可选关系与 `prove`，对应的冻结问题 | 将证据、报告与成本写入 `attempts/<NNN>/`，更新 `problem/status.json` 中的状态和当前尝试 |
+| five-e2e | 目标函数、可选关系、独立的 `generate` 与 `prove` | 依次调度五个操作；复用匹配的交接和冻结问题，汇总结果与去重成本 |
 
 `prepare/source/bindings.json` 至少登记：原始源文件与准备后的源文件路径及 SHA-256、实际依赖与版本或 hash、入口、C 方言和目标 ABI/端序/浮点与舍入、预处理和编译选项、外部调用原绑定与实际绑定、重定向实现及其来源/哈希、尚需证明的对应关系。未知或不可恢复字段写 `null` 并说明原因；不得猜测未发生重定向。准备后的程序是两个分支的相同输入；改回原库绑定的性质迁移必须另有对应性证据。
 
@@ -54,9 +86,15 @@ Status describes evidence: `not_run`, `not_applicable`, `blocked`, `pending`, `f
 
 ## Problem and attempt contract
 
-Each named problem has one canonical question in `problem/Spec.v`, `problem/report.md`, and `problem/status.json`. The report states the exact proposition, quantifiers, entry, preconditions, observation semantics, requested goals and pending goals. `status.json` uses `schema: "five-proof-problem/1"`, `status`, `active_attempt` (relative to `problem/`), `specification: "Spec.v"`, and `requested_goals`; it points explicitly to the current attempt. Additional helper modules may be imported by this canonical question; they do not replace it. Each attempt binds its actual checked specification snapshot and hash, so later canonical-question extension cannot retroactively change a historical claim. Cross-model problems use the same contract under `relations/<name>/` and bind every participating model.
+Follow the [sum3 problem](../../../../examples/models/sum3/rocq/no_error/problem/) for each model theorem and the [sum2/sum3 problem](../../../../examples/relations/sum2_sum3/problem/) for a relation. In `problem/`, freeze the named Rocq propositions in `Spec.v` and explain them in `report.md`. State the quantifiers, caller precondition, execution entries, model bindings and observations. For a supplied relation, use ordinary prose to explain what the executions share, what may vary and what must hold for their results. Bind each requested goal to its statement. The existing CBMC stage retains the original C harness, assertion locations, scope and results. A previously frozen C-only question may instead identify these inputs by hash in `Spec.json`.
 
-Each real attempt uses a fresh numbered `attempts/<number>/` containing `Proof.v`, `check.py`, `report.md`, `costs.json`, and the referenced evidence. Its readable report records:
+Without a selected relation the default questions are `no_error`, `termination` and `cbmc_recheck`. An explicit generation list selects the exact questions. For the third question, reference the original IDs and CompCert bindings when available and report missing inputs. The execution scope for rechecking is selected separately.
+
+At authoring, `problem/status.json` uses `five-proof-problem/1`, status `pending`, a null `active_attempt`, the specification filename and the distinct `requested_goals`. Record measured authoring time, tokens and tool peak RSS in the owning stage’s existing `report/costs.json` or link the actual measured authoring record in the question report. Existing standalone `problem/costs.json` records remain valid. Count shared records once. Check the question with `python3 scripts/check-example-artifacts.py --problem-only <problem-dir>`.
+
+For each actual verification attempt, write its evidence in a fresh sibling `attempts/<NNN>/`. Record the active result by updating only `status` and `active_attempt` in the existing `problem/status.json`. The pointer is relative to `problem/`, for example `"../attempts/001"`. Keep the question, its natural-language report, and previous attempts intact. Bind the attempt to the exact specification it checked. A changed proposition requires a new question or explicit version.
+
+Each actual attempt records the method, inputs, frozen-question hash, outcome, `report.md`, `costs.json` and evidence. A bounded CBMC attempt binds the original command, harness, property IDs, checks/bounds and counterexamples; the canonical execution artifacts may already live in `cbmc/`. A Rocq proof or recheck attempt also supplies `Proof.v`, checker and independent kernel evidence. Use the existing proof standards for proofs; keep the methods and scopes visible when both answer a question. Its readable report records:
 
 - exact target, conditions and specification version; what was proved/refuted and what remains pending;
 - model identity, source/model/specification hashes, actual imports, entry/ABI/endianness/float and byte-observation semantics, external bindings, tool versions and inherited assumptions;

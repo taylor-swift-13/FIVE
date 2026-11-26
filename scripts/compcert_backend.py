@@ -80,7 +80,7 @@ Definition closed_transitions := transitions no_external no_external quiet_world
 '''.replace('Require Import List String.','Require Import List String ZArith.')
 
 def export(source,function,output,namespace='FiveCompCert',include_dirs=(),defines=(),
-           request=None,session=None,clightgen=None,lib=None,frontend_options=()):
+           request=None,session=None,clightgen=None,lib=None,frontend_options=(),parent=None):
     if not re.fullmatch(r'f_[A-Za-z_][A-Za-z_0-9]*',function):raise ValueError('Function must be exported f_NAME identifier')
     if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*',namespace):raise ValueError('Invalid Rocq namespace')
     if any(option not in {'-fstruct-passing'} for option in frontend_options):raise ValueError('Unsupported frontend option')
@@ -101,7 +101,7 @@ def export(source,function,output,namespace='FiveCompCert',include_dirs=(),defin
     run=Run.start(ROOT/'runs','five-align',[('original-c',source)],
       {'kind':'automatic-compcert-export','purpose':'execution-translation','source':ref(source),
        'target':target,'scope':'Generate AST and executable Cexec wrapper, not certify whole-execution correspondence or independent approval'},
-      invocation_kind='skill-session' if session else 'tool-replay',usage_session=session)
+      parent=parent,invocation_kind='skill-session' if session else 'tool-replay',usage_session=session)
     cpp=[*[('-I'+str(Path(p).resolve())) for p in include_dirs],*[('-D'+d) for d in defines]]
     try:
         c=run.command([str(exe),*cpp,'-E',str(source)],'compcert-preprocess',cwd=source.parent)
@@ -172,7 +172,7 @@ def export(source,function,output,namespace='FiveCompCert',include_dirs=(),defin
         save(manifest_path,{'schema':SCHEMA,'status':'failed','reason':str(exc),'generation_run':ref(run.folder)})
         run.finish('failed',str(exc),{});raise
 
-def audit(manifest_path,run=None):
+def audit(manifest_path,run=None,parent=None):
     manifest_path=Path(manifest_path).resolve();m=json.loads(manifest_path.read_text())
     if m.get('schema')!=SCHEMA or m.get('status')!='generated' or m.get('backend')!='compcert-csyntax-cexec':
         raise RuntimeError('Missing successful automatic CompCert export')
@@ -216,7 +216,7 @@ def audit(manifest_path,run=None):
     # Re-export independently: matching hashes alone do not establish AST origin.
     owns=run is None
     if owns:
-        run=Run.start(ROOT/'runs','five-align',[],{'kind':'compcert-provenance-audit','manifest':ref(manifest_path),'source':m['source']['path'],'scope':'Fresh preprocessing and AST comparison; not whole-execution certification'},invocation_kind='tool-replay')
+        run=Run.start(ROOT/'runs','five-align',[],{'kind':'compcert-provenance-audit','manifest':ref(manifest_path),'source':m['source']['path'],'scope':'Fresh preprocessing and AST comparison; not whole-execution certification'},parent=parent,invocation_kind='tool-replay')
     try:
         with tempfile.TemporaryDirectory(prefix='compcert-audit-',dir=ROOT/'_build') as td:
             temp=Path(td)

@@ -2,7 +2,14 @@
 
 **Current requested proofs: COMPLETE.** Sum2 and sum3 no-error and all-successor termination goals are proved. Every property actually emitted by the unchanged recorded harnesses is independently rechecked: sum2 1/1, sum3 10/10. The cross-model theorem proves its stated equality conditional on three normal returns; single-model proofs separately establish safety, termination and return existence.
 
-This index, the [sum3 case](models/sum3/README.md), the [sum2 case](models/sum2/README.md) and the [relation problem](relations/sum2_sum3/problem/Spec.v) define the format for future FIVE artifacts. Apply only requested stages and goals. A model-generation request ends with explicit unproved declarations; generation and type-checking never count as solving the problem.
+Choose the gold reference for the requested proof. Both references use the frozen [sum3 case](models/sum3/README.md).
+
+| Proof task | Gold reference | Accepted scope |
+| --- | --- | --- |
+| CompCert model proof | [Model proofs](reference/model/README.md) | No error and all-successor termination |
+| Independent recheck in Rocq | [CBMC property rechecks](reference/cbmc-recheck/README.md) | All ten original CBMC IDs on the CompCert model |
+
+The [sum2 case](models/sum2/README.md) and [relation problem](relations/sum2_sum3/problem/Spec.v) illustrate reuse across models. A model-generation request ends with explicit unproved declarations; generation and type-checking never count as solving the problem.
 
 ## Find the question and its solution
 
@@ -18,11 +25,14 @@ This index, the [sum3 case](models/sum3/README.md), the [sum2 case](models/sum2/
 
 Each report links its generated Proof.v, actual model/specification hashes, checker, independent kernel receipts, inherited assumptions and costs. [Sum3 recheck 001](models/sum3/rocq/cbmc_recheck/attempts/001/report.md) remains an incomplete historical attempt that proved only returned-value bits. Its original ResultBitsGoal is retained verbatim in the expanded canonical Spec.v. Attempt 002 is current; history is never silently rewritten into success.
 
+The CBMC recheck reference demonstrates `all` mode. For a new case, the original CBMC report is sufficient when no independent Rocq recheck is requested (`none`). For `selected`, list the original CBMC property IDs to be checked in Rocq. Both recheck modes use the same proof and cost format as sum3. The stage handoff records which mode applies.
+
 ## Canonical layout
 
 ```text
 examples/
   README.md
+  reference/{model,cbmc-recheck}/{README.md,reference.json}
   models/<case>/
     README.md
     prepare/
@@ -40,7 +50,7 @@ examples/
       model/Execution.v      # original Csem/Cexec wrapper
       model/compcert-manifest.json
       model/proof/           # generated parameterized obligation scaffolding
-      spec-map.json          # or model/spec-map.json, fixed by handoff
+      spec-map.json          # selected/all: maps requested original IDs; location in handoff
       handoff.json
       report/{report.md,costs.json,evidence/}
     rocq/
@@ -48,7 +58,7 @@ examples/
         problem/{Spec.v,report.md,status.json}
         attempts/<number>/{Proof.v,check.py,report.md,costs.json,evidence/}
       support/               # helper lemmas, not extra user questions
-      spec-recheck.json
+      spec-recheck.json      # selected/all: independent Rocq evidence for requested IDs
       handoff.json
       report/{report.md,costs.json,evidence/}
   relations/<name>/

@@ -2,27 +2,45 @@
 
 **Multi-level, bit-precise verification of floating-point C programs.**
 
-FIVE combines traditional CBMC bounded model checking with CompCert's C semantics and Rocq proofs. It separates model generation from proof construction: exporting a model produces explicit proof obligations, while preconditions and proofs are supplied in a later proof task.
+FIVE combines traditional CBMC bounded model checking with CompCert's C semantics and Rocq proofs. The prepare, CBMC and align skills supply the C source, bounded-check results and CompCert model. The workflow separates the question from its solution. An authoring skill freezes the problem. One verification skill records each attempt to solve it.
 
-![FIVE workflow from C dependency binding through CBMC, CompCert, Rocq and evidence reporting](docs/workflow.svg)
+![FIVE prepares the C entry, checks it with CBMC, exports its CompCert model, freezes the question and records each proof attempt](docs/workflow.svg)
 
 The diagram's editable source is [workflow.dot](docs/workflow.dot).
 
 ## Workflow
 
-| Skill | Responsibility | Main outputs |
+| Skill | Input | Output |
 | --- | --- | --- |
-| [five-prepare](.agents/skills/five-prepare/SKILL.md) | Freeze the source, target, dependencies and actual call bindings. | Prepared C and binding metadata. |
-| [five-cbmc](.agents/skills/five-cbmc/SKILL.md) | Check the prepared C using traditional symbolic execution and bounded model checking. | Scoped properties, input assumptions, unwinding bounds and counterexamples. |
-| [five-align](.agents/skills/five-align/SKILL.md) | Export CompCert models, audit their provenance, generate obligations and map C/CBMC properties to Rocq statements. | Models, pending goals, a separate precondition interface and property mappings. |
-| [five-rocq](.agents/skills/five-rocq/SKILL.md) | Construct explicit preconditions and specifications, then prove the requested theorems. | Safety, termination, correspondence and functional proofs; independent CBMC-property reproofs or refutations. |
-| [five-verify](.agents/skills/five-verify/SKILL.md) | Coordinate the stages, review their evidence and summarize results and costs. | Scoped conclusions, remaining obligations and deduplicated accounting. |
+| [five-prepare](.agents/skills/five-prepare/SKILL.md) | C entry, dependencies and target settings. | Prepared source and external-call bindings. |
+| [five-cbmc](.agents/skills/five-cbmc/SKILL.md) | Prepared C and the requested checks and bounds. | Original CBMC properties, results and counterexamples. |
+| [five-align](.agents/skills/five-align/SKILL.md) | The prepared C and CBMC handoffs. | CompCert execution model, generated obligations and property mapping. |
+| [five-problem](.agents/skills/five-problem/SKILL.md) | Target function, optional relation, and goals to generate. | A frozen `problem/` with the specification, readable question, pending goals and authoring cost. |
+| [five-verify](.agents/skills/five-verify/SKILL.md) | Target function and goals to prove, or a frozen problem identifying them. | Numbered `attempts/<number>/` with outcomes, reports, evidence and measured costs. |
+| [five-e2e](.agents/skills/five-e2e/SKILL.md) | A target function, an optional relation, and separate choices for which questions to generate and which to solve. | Coordinates all five steps, reuses matching handoffs and reports outcomes and costs. |
 
-CBMC and CompCert consume the same prepared C program and use the recorded target settings. CBMC assertions and counterexamples can feed the property mapping for independent Rocq analysis. Rocq can also work directly with existing models.
+For a C case, the author consumes the prepare, CBMC and align handoffs. The verifier uses those same handoffs and the frozen question. Each skill can be called directly.
+
+For an end-to-end request, identify the function by its frozen case or its C file and entry symbol. Add a relation only if you have one. The optional lists `generate` and `prove` independently select the questions and attempts.
+
+| End-to-end input | Generate by default | Prove by default |
+| --- | --- | --- |
+| Function alone | No error, termination, CBMC recheck question | No error and termination |
+| Function and a relation | The same three questions plus the named relation | No error, termination and that relation |
+
+An explicit list takes precedence, including an empty list. For example, `{"function":"sum3","prove":[]}` requests authoring only. Use `{"function":"sum3","generate":[],"prove":["cbmc_recheck"],"property_ids":["main.assertion.1"]}` to request verification of that ID from a compatible frozen question. A missing prerequisite is reported. The verifier never selects a recheck merely because the question or a CBMC result exists. Traditional CBMC results remain available for their original bounded checks.
+
+Preview the scope of a structured request using `python3 scripts/plan-e2e.py --request request.json`. The command prints the normalized goal lists and identifies any goals requiring an existing question. The same selection rules apply to a natural-language request.
+
+For example, for any three binary32 inputs `a`, `b` and `c`, first call `sum2(a,b)` and use its returned value as the first argument of a second call to `sum2` with `c`. If those two calls and `sum3(a,b,c)` return normally, the final return values must have identical 32-bit encodings. This is the [existing sum2/sum3 specification](examples/relations/sum2_sum3/problem/Spec.v).
+
+The author selects a suitable representation for the question and records the target, input domain, observation and required scope. The CBMC stage records its bounded checks. The verifier proves the selected frozen goals over the CompCert model in Rocq. A user can explicitly request a particular kind of evidence, such as an independent confirmation of an original CBMC property. A bounded result retains its execution bound.
+
+The question remains frozen across attempts. An attempt that reveals a missing precondition records that finding. A revised question receives its own version. Source preparation, model export and tool-specific evidence remain in the existing case directories. Historic gold references retain the skill names and file layout of their recorded runs.
 
 ## Walkthrough with `sum3`
 
-The [reference examples and artifact standard](examples/README.md) contain complete current sum2/sum3 no-error, all-successor termination and independent rechecks of every actual CBMC property. Sum3 covers the unchanged original memcpy harness, all ten checks, byte observations and Csem assertion steps. The sum2/sum3 relation proves its stated conditional normal-return equality.
+Two gold references share the frozen sum3 case. The [model proof reference](examples/reference/model/README.md) covers no error and all-successor termination. The [CBMC recheck reference](examples/reference/cbmc-recheck/README.md) covers all ten original property IDs. The [examples index](examples/README.md) describes the case layout. The recheck observes the four copied bytes and the Csem assertion result. The sum2/sum3 relation proves its stated conditional normal-return equality.
 
 The [sum3 case](examples/models/sum3/README.md) indexes all four stage handoffs, reports and costs; [the proof summary](examples/models/sum3/rocq/report/report.md) distinguishes current completed proofs from preserved historical attempts. Future artifacts follow the [examples standard](examples/README.md).
 
@@ -51,11 +69,11 @@ proof/
 
 `no_error_goal pre` quantifies over all reachable Csem states. `termination_goal pre` uses accessibility of the full successor relation, covering every execution branch without a fixed unwinding bound.
 
-By default, the goals are parameterized by an unspecified precondition. A later proof task supplies the concrete predicate and proofs. Generation never fills the gap with `True`, `False`, an axiom or `Admitted`; regeneration preserves authored preconditions and proofs. See the [generator guide](scripts/generate-obligations.md).
+By default, the goals are parameterized by an unspecified precondition. The problem author specifies the caller precondition. A subsequent verification attempt supplies the proof. Generation never fills the gap with `True`, `False`, an axiom or `Admitted`; regeneration preserves authored preconditions and proofs. See the [generator guide](scripts/generate-obligations.md).
 
 ## Examples and benchmarks
 
-The [reference examples](examples/README.md) use `models/` for single-entry models and `relations/<name>/` for cross-model problems and proof attempts.
+The [reference examples](examples/README.md) use `models/` for single-entry models and `relations/<name>/` for high-level relational problems and their attempts.
 
 [`examples/models/sum3`](examples/models/sum3/README.md) demonstrates the four-stage case and proof-reporting format.
 
@@ -95,7 +113,7 @@ After the model and proofs have been generated, the retained modules can be rebu
 python3 scripts/check-models.py
 ```
 
-Final acceptance of execution correspondence and CBMC reproof evidence uses `scripts/compcert-verify.py gate`. Its [evidence contract](.agents/skills/five-verify/references/proof-evidence.md) distinguishes those checks from any additional safety, termination or functional theorem.
+Use `scripts/compcert-verify.py gate` to check execution correspondence and any requested CBMC rechecks. The [scope contract](.agents/skills/five-verify/references/case-contract.md#cbmc-recheck-scope) defines `none`, `selected` and `all`. The [evidence contract](.agents/skills/five-verify/references/proof-evidence.md) gives the command for each mode.
 
 ## Cost accounting
 
@@ -111,7 +129,7 @@ Missing or inconsistent evidence remains `partial`; it is never replaced with ze
 
 The [paper draft](paper/README.md) and [PDF](paper/main.pdf) are retained alongside the unchanged original archive. Third-party notices remain with the source files. The [source-export record](reports/source-validation.json), [recorded module checks](reports/validation.json) and [library-interface inventory](reports/ast-library-audit.json) document their respective scopes.
 
-The 2026-11-03 repository organization standardized the model entry filename as `Execution.v` and retained the four then-current cases. No CBMC or Rocq verification was run for that change. Recorded check logs and theorem output remain unchanged historical evidence, so they may contain former module names or cases. That historical record does not certify this fresh sum3 reconstruction, which currently has no model or proof. Archived cost records retain their original scopes, including earlier cases.
+The 2026-11-03 repository organization standardized the model entry filename as `Execution.v` and retained the four then-current cases. No CBMC or Rocq verification was run for that change. Recorded check logs and theorem output remain unchanged historical evidence, so they may contain former module names or cases. The current sum3 proofs and their evidence are indexed in the [example guide](examples/models/sum3/README.md). Archived cost records retain their original scopes, including earlier cases.
 
 Corresponding artifacts share filenames across cases. Proof files share names when they serve the same role; case-specific lemmas and dependencies keep descriptive names. Missing proofs or licenses are not replaced with empty placeholders. Source renaming leaves C contents and generated ASTs unchanged; historical provenance retains original source paths. No verification was run for these naming changes.
 

@@ -1,4 +1,4 @@
-"""five-verify acceptance: provenance + five-rocq proofs + CBMC spec recheck.
+"""Check CompCert provenance, Rocq proofs and any requested CBMC recheck.
 
 This gate is not a completion requirement for five-align's generated artifacts.
 """
@@ -51,7 +51,98 @@ def kernel_record(root,ref):
         if not compiled:raise RuntimeError('Claimed statement was not compiled in its bound proof run: '+statement)
     return {str(p):sha(p),**hashes}
 
-def check_spec_recheck(root,path,request_sha,manifest_sha,original_c,execution_bindings=None):
+def recheck_policy(*records, legacy_all=False):
+    """Resolve one scope across requests, stage handoffs and explicit caller expectations."""
+    policy = None
+    for record in records:
+        if 'cbmc_recheck' not in record:
+            continue
+        value = record['cbmc_recheck']
+        if not isinstance(value, dict) or value.get('mode') not in ('none', 'selected', 'all'):
+            raise ValueError('Invalid cbmc_recheck scope')
+        mode = value['mode']
+        if set(value) != ({'mode', 'property_ids'} if mode == 'selected' else {'mode'}):
+            raise ValueError('Only selected rechecks take property_ids')
+        normalized = {'mode': mode}
+        if mode == 'selected':
+            ids = value['property_ids']
+            if (not isinstance(ids, list) or not ids or
+                    not all(isinstance(x, str) and x.strip() for x in ids) or len(set(ids)) != len(ids)):
+                raise ValueError('selected requires a nonempty list of distinct property IDs')
+            normalized['property_ids'] = sorted(ids)
+        if policy is not None and policy != normalized:
+            raise ValueError('Conflicting CBMC recheck scope or property IDs')
+        policy = normalized
+    return policy or {'mode': 'all' if legacy_all else 'none'}
+
+
+def pending_recheck_question_only(directory):
+    """An authored question is not a request to run the optional recheck."""
+    question = directory / 'problem'
+    receipt = question / 'status.json'
+    attempts = directory / 'attempts'
+    if not receipt.is_file() or (question / 'Proof.v').exists():
+        return False
+    if attempts.exists() and (not attempts.is_dir() or any(attempts.iterdir())):
+        return False
+    status = json.loads(receipt.read_text())
+    if not isinstance(status, dict) or status.get('schema') != 'five-proof-problem/1':
+        return False
+    if status.get('status') != 'pending' or status.get('active_attempt', 'missing') is not None:
+        return False
+    goals = status.get('requested_goals')
+    if (not isinstance(goals, list) or not goals or
+            not all(isinstance(g, str) and g.strip() for g in goals) or len(set(goals)) != len(goals)):
+        return False
+    if 'goal_status' in status and status['goal_status'] != dict.fromkeys(goals, 'pending'):
+        return False
+    spec = status.get('specification')
+    return spec in ('Spec.v', 'Spec.json') and (question / spec).is_file()
+
+
+def case_recheck_policy(root, case, *requests, legacy_ledger=False):
+    """Bind the case scope to requested work, including the two archived full references."""
+    case=Path(case).resolve()
+    records=list(requests)
+    handoffs=[]
+    for stage in ('align','rocq'):
+        path=case/stage/'handoff.json'
+        handoffs.append(json.loads(path.read_text()) if path.is_file() else {})
+    if ('cbmc_recheck' in handoffs[0]) != ('cbmc_recheck' in handoffs[1]):
+        raise ValueError('Align and Rocq handoffs must both carry the recheck scope')
+    records.extend(handoffs)
+    for request in (case/'prepare/verification-request.json',case/'align/request.json'):
+        if request.is_file():
+            records.append(json.loads(request.read_text()))
+    if case in (root/'examples/models/sum2',root/'examples/models/sum3'):
+        records.append({'cbmc_recheck':{'mode':'all'}})
+    # Legacy completed ledgers predate optional policies. Some no-CBMC cases
+    # retained an explicit empty not_run ledger rather than omitting the file.
+    ledger_path=case/'rocq/spec-recheck.json'
+    problem=case/'rocq/cbmc_recheck'
+    ledger=json.loads(ledger_path.read_text()) if ledger_path.is_file() else None
+    has_evidence=ledger is not None and not (
+        ledger.get('status') in ('not_run','not_applicable') and ledger.get('properties')==[])
+    has_recheck_history = has_evidence or (problem.exists() and not pending_recheck_question_only(problem))
+    policy=recheck_policy(*records,legacy_all=legacy_ledger or has_recheck_history)
+    if policy['mode']=='none' and has_recheck_history:
+        raise ValueError('A completed or active recheck conflicts with none mode')
+    return policy
+
+
+def requested_ids(policy, emitted):
+    if policy['mode'] == 'all':
+        return set(emitted)
+    if policy['mode'] != 'selected':
+        raise ValueError('A recheck ledger requires selected or all mode')
+    selected = set(policy['property_ids'])
+    unknown = selected.difference(emitted)
+    if unknown:
+        raise ValueError('Unknown requested CBMC IDs: ' + ', '.join(sorted(unknown)))
+    return selected
+
+
+def check_spec_recheck(root,path,request_sha,manifest_sha,original_c,execution_bindings=None,*,policy=None):
     root=Path(root);p=root/path;s=json.loads(p.read_text())
     if s.get('schema')!='five-cbmc-rocq-recheck/1' or s.get('request_sha256')!=request_sha or s.get('backend_manifest_sha256')!=manifest_sha:
         raise RuntimeError('Missing/stale CBMC-to-Rocq recheck ledger')
@@ -83,11 +174,14 @@ def check_spec_recheck(root,path,request_sha,manifest_sha,original_c,execution_b
     statuses={r['property']:r['status'] for r in properties}
     if len(statuses)!=len(properties):raise RuntimeError('Duplicate CBMC property IDs')
     if not statuses:raise RuntimeError('No actual CBMC properties')
+    scope=recheck_policy({'cbmc_recheck': policy if policy is not None else {'mode':'all'}}, s)
+    selected=requested_ids(scope,statuses)
     entries=s.get('properties',[]);mapped={x.get('property_id'):x for x in entries}
-    if len(mapped)!=len(entries) or set(mapped)!=set(statuses):raise RuntimeError('Rocq recheck omits/duplicates actual CBMC properties')
+    if len(mapped)!=len(entries) or set(mapped)!=selected:raise RuntimeError('Rocq recheck omits/duplicates actual CBMC properties')
     result={str(p):sha(p),str(cb):sha(cb),**bindings}
-    for ident,status in statuses.items():
-        row=mapped[ident]
+    for ident,row in mapped.items():
+        status=statuses[ident]
+        if row.get('cbmc_status',status)!=status:raise RuntimeError('Stale CBMC property status: '+ident)
         if status not in ['SUCCESS','FAILURE']:raise RuntimeError('Unknown/incomplete CBMC property: '+ident)
         expected='proved' if status=='SUCCESS' else 'refuted'
         if row.get('status')!=expected or not row.get('scope') or not row.get('theorem') or not row.get('evidence'):
@@ -110,7 +204,9 @@ def check_spec_recheck(root,path,request_sha,manifest_sha,original_c,execution_b
             result.update(kernel_record(root,ref))
     failed=sum(v=='FAILURE' for v in statuses.values())
     if cmds[0]['exit_code']!=(10 if failed else 0):raise RuntimeError('CBMC result and exit status disagree')
-    return {'bindings':result,'proved':len(statuses)-failed,'refuted':failed}
+    refuted=sum(statuses[i]=='FAILURE' for i in selected)
+    return {'bindings':result,'proved':len(selected)-refuted,'refuted':refuted,
+            'selected':len(selected),'emitted':len(statuses)}
 
 def check_external_support(root,manifest,contract):
     from ast_library_audit import audit_source
@@ -134,7 +230,7 @@ def check_external_support(root,manifest,contract):
     return inventory
 
 def accept_compcert_delivery(root,*,request_path,contract_path,expected_request_sha256,
-                            manifest_path,spec_recheck_path):
+                            manifest_path,spec_recheck_path=None,recheck_scope=None):
     root=Path(root).resolve();manifest_path=root/manifest_path
     m=json.loads(manifest_path.read_text());req=json.loads((root/request_path).read_text())
     if req.get('execution_backend')!='compcert-csyntax-cexec':
@@ -159,14 +255,36 @@ def accept_compcert_delivery(root,*,request_path,contract_path,expected_request_
     dependencies=contract['source_semantics']['source_sha256']
     for row in [m['source'],m['files']['Source.v'],wrapper]:
         if dependencies.get(row['path'])!=row['sha256']:raise RuntimeError('Proof contract does not bind original C/AST/wrapper')
-    spec=check_spec_recheck(root,spec_recheck_path,expected_request_sha256,sha(manifest_path),m['source']['path'],
-      {row['path']:row['sha256'] for row in [m['source'],m['files']['Source.v'],wrapper]})
+    prepared = {}
+    if req.get('prepared_verification_request'):
+        prepared_path=(root/request_path).parent/req['prepared_verification_request']
+        expected= req.get('prepared_verification_request_sha256')
+        if expected is not None and sha(prepared_path)!=expected:
+            raise ValueError('Stale prepared verification request')
+        prepared=json.loads(prepared_path.read_text())
+    records=[req, prepared, {'cbmc_recheck':recheck_scope} if recheck_scope is not None else {}]
+    model_dir=manifest_path.parent
+    if model_dir.name=='model' and model_dir.parent.name=='align':
+        case=model_dir.parent.parent
+        policy=case_recheck_policy(root,case,*records,legacy_ledger=spec_recheck_path is not None)
+    else:
+        policy=recheck_policy(*records,legacy_all=spec_recheck_path is not None)
+    enabled=policy['mode']!='none'
+    if enabled!=(spec_recheck_path is not None):
+        raise ValueError('Supply --spec-recheck exactly when a selected or full recheck was requested')
+    spec={'bindings':{},'proved':0,'refuted':0,'selected':0,'emitted':None}
+    if enabled:
+        spec=check_spec_recheck(root,spec_recheck_path,expected_request_sha256,sha(manifest_path),m['source']['path'],
+          {row['path']:row['sha256'] for row in [m['source'],m['files']['Source.v'],wrapper]},policy=policy)
     return {'status':'accepted','workflow':'compcert-single-agent','execution_layer_accepted':True,
       'external_support_inventory_complete':external_inventory['support_inventory_complete'],
       'library_implementation_verified':False,
-      'cbmc_method':'traditional-bounded-model-checking','cbmc_specifications_rechecked_in_rocq':True,
+      'cbmc_method':'traditional-bounded-model-checking' if enabled else None,
+      'cbmc_recheck':policy,'cbmc_specifications_rechecked_in_rocq':enabled,
+      'cbmc_recheck_status':'completed' if enabled else 'not_requested',
+      'cbmc_properties_rechecked':spec['selected'],'cbmc_properties_emitted':spec['emitted'],
       'issues_found':len(issues),'resolved':len(issues),'open':0,
       'cbmc_properties_proved':spec['proved'],'cbmc_properties_refuted':spec['refuted'],
-      'implementation_properties_all_proved':spec['refuted']==0,
+      'implementation_properties_all_proved':spec['refuted']==0 if policy['mode']=='all' else None,
       'checked_bindings':len({**hashes,**provenance['bindings'],**spec['bindings']}),
       'trust_note':'Metadata binds real exports/proofs; proposition adequacy and frontend/FFI assumptions remain explicit.'}

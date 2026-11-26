@@ -1,0 +1,7 @@
+# Independent Rocq recheck of CBMC properties
+
+Use this method when the frozen question calls for an independent Rocq proof or refutation of original CBMC IDs. [Scope and case layout](case-contract.md#cbmc-recheck-scope) distinguish `none`, `selected` and `all`. Preserve the full original BMC run. The selected subset must use distinct IDs from that run. `none` performs no recheck. The [sum3 recheck reference](../../../../examples/reference/cbmc-recheck/README.md) illustrates a full recheck.
+
+Bind the frozen `rocq/cbmc_recheck/problem/Spec.v` and original C/harness, preconditions, exact program location, bounds, observations and genuine trace to the CompCert execution model and the mapping from align. Preserve concrete bits, relevant memory regions, writes, unknown bytes and evaluation order. A mismatch in the CBMC and CompCert semantics remains an explicit gap until resolved. CBMC success cannot be used as a Rocq axiom. To confirm a CBMC failure, bind the independent refutation to the original trace and the fault and write prefix actually observed.
+
+Record the answer in `rocq/cbmc_recheck/attempts/<NNN>/` and bind its proofs, assumptions, independent kernel receipts and model configuration per [proof evidence](proof-evidence.md). Preserve previous attempts. Publish the `rocq/spec-recheck.json` result index after independent verification and report requested versus emitted coverage and each result with its original ID. Cite the actual verifier run from the attempt and stage cost records. Real shared costs are referenced once.
