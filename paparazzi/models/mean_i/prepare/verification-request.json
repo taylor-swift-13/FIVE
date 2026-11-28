@@ -1,0 +1,51 @@
+{
+  "case": "paparazzi/models/mean_i",
+  "function": "mean_i",
+  "generate": [
+    "no_error",
+    "termination"
+  ],
+  "prove": [
+    "no_error",
+    "termination"
+  ],
+  "cbmc_recheck": {
+    "mode": "none"
+  },
+  "requested_model": "gpt-6.1-sol",
+  "requested_reasoning_effort": "ultra",
+  "scope": "selected unchanged source closure, traditional bounded CBMC, generated full Csyntax/Cexec",
+  "schema": "five-verification-request/1",
+  "entry": "mean_i",
+  "entry_signature": "int32_t mean_i(int32_t *array, uint32_t n_elements)",
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+    "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+  },
+  "precondition": {
+    "length": "uint32 n with 0 <= n <= 256",
+    "samples": "for every 0 <= i < n, initialized readable int32_t array[i] has -32768 <= signed value <= 32768",
+    "memory": "for n>0, aligned array block and readable initialized int32 sample region with no offset wrap; memory outside region arbitrary",
+    "empty": "for n=0, any ABI-typed pointer; no readable/initialized array memory required"
+  },
+  "execution_model_domain": "all machine arguments and all CompCert memories; proof preconditions do not restrict export",
+  "cbmc_bounds": {
+    "main_length_max": 256,
+    "sample_abs_max": 32768,
+    "traditional_bmc": true,
+    "unwinding_assertions": true,
+    "fallback_bounds_are_separate": true
+  },
+  "source_sha256": "b5fe12da4b7965f245c6f835c9ff3317333c948a90a9e1efb207ac0ad4e13e4e"
+}

@@ -1,0 +1,7 @@
+# Original traditional CBMC result
+
+CBMC 6.11.0 reported SUCCESS for all 144 actual emitted IDs. The raw JSON exactly matches properties.json. The unchanged harness calls the original prepared update/getter and dynamic standard memcpy. Size is symbolic in 1..13, index is symbolic with index<size, and incoming sample plus all 26 stored float cells are unrestricted nondet_float values, including NaN/Inf. No odd-size or sortedness assumption appears. This original harness initializes scratch; the broader Csem proof does not require that initialization.
+
+The recorded direct BMC command uses64-bit little-endian target, unwind 15, unwinding assertions, bounds/pointer/signed-overflow/division checks and the actual function/loop bodies. No contract replacement is used. Both source loop unwinding assertions pass. The144 results comprise96 pointer-dereference,13 array-bound,9 overflow,1 division-by-zero,2 pointer,18 pointer-arithmetic,3 memcpy-precondition and2 unwinding checks. No counterexample applies. Float overflow/NaN are not classified as Csem source errors.
+
+The exact command/harness/source hashes, original run and raw solver output remain in command.json and properties.json. The current reuse audit at report/evidence/20261127-reuse-audit.json verifies all IDs, original command and hashes; original solve and current audit costs are retained separately in report/costs.json. CBMC success is bounded tool evidence and is never imported as a Rocq axiom. Independent original-ID coverage remains0/144, pending the site/trace correspondence recorded downstream.

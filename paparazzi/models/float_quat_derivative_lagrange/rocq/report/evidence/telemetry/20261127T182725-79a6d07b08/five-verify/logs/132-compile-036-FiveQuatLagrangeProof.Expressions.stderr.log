@@ -1,0 +1,40 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_derivative_lagrange/rocq/report/evidence/development/036/FiveQuatLagrangeProof/Expressions.v", line 101, characters 61-62:
+Error:
+In environment
+original : mem
+e : env
+so, sr, sq, ob : block
+op : ptrofs
+rb : block
+rp : ptrofs
+qb : block
+qp : ptrofs
+m : mem
+ready : list ident
+id : ident
+rhs : expr
+v : val
+x : float32
+Q : val -> mem -> Prop
+k : cont
+L : Live original e so sr sq ob op rb rp qb qp m ready
+F : Frame original m
+IN : In id scalars
+SI : simple rhs = true
+RV : PureDenotation.pure_rval QE.ge e m rhs = Some v
+CAST : sem_cast v (typeof rhs) tfloat m = Some (Vsingle x)
+END :
+  forall mf : mem,
+  Live original e so sr sq ob op rb rp qb qp mf (id :: ready) ->
+  Frame original mf ->
+  total QE.ge Q (State QS.f_float_quat_derivative_lagrange Sskip k e mf)
+b : block
+LOOK : e ! id = Some (b, tfloat)
+mf : mem
+ST : Mem.store Mfloat32 m b 0 (Vsingle x) = Some mf
+LV :
+  PureDenotation.pure_lval QE.ge e m (Evar id tfloat) =
+  Some (b, Ptrofs.zero, Full)
+The term "L" has type "Live original e so sr sq ob op rb rp qb qp m ready"
+while it is expected to have type "float32".
+

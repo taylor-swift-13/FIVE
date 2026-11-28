@@ -1,0 +1,63 @@
+FILE crazyflie/models/pidUpdate/rocq/support/CallMemory.v
+Definition LocalFreeable(ge:Csem.genv)(e:env)(m:mem):Prop:=
+Definition FreshFrom(e:env)(m:mem):Prop:=
+Lemma freeable_after_frame:forall ge e m mf,LocalFreeable ge e m->OldFrame m mf->LocalFreeable ge e mf.
+Proof.
+Lemma free_preserves_original:forall ge e original m,
+ env_separated e->LocalFreeable ge e m->FreshFrom e original->OldFrame original m->
+ exists mf,Mem.free_list m(blocks_of_env ge e)=Some mf /\OldFrame original mf.
+Proof.
+Record XYContext(original:mem)(e:env)(m:mem)(bx bY:block)(x y:float32):Prop:=
+Lemma from_load_valid:forall ch m b ofs v,Mem.load ch m b ofs=Some v->Mem.valid_block m b.
+Proof.
+Lemma xy_after:forall original e m mf bx bY x y,
+ XYContext original e m bx bY x y->OldFrame m mf->XYContext original e mf bx bY x y.
+Proof.
+Definition xy_vars:list(ident*type):=
+Lemma xy_vars_nodup:NoDup(map fst xy_vars).
+Proof.
+Theorem xy_allocate:forall original x y,exists e ma m bx bY,
+ Cexec.do_alloc_variables Execution.ge empty_env original xy_vars=(e,ma) /\
+ Cexec.sem_bind_parameters Execution.ge Control.quiet e ma xy_vars[Vsingle x;Vsingle y]=Some m /\
+ XYContext original e m bx bY x y.
+Proof.
+FILE crazyflie/models/pidUpdate/rocq/support/Locals.v
+FILE paparazzi/relations/guidance_mode/support/allorder/CallfreeExecution.v
+MEMORY loadbytes_store_same
+Theorem loadbytes_store_same:
+  loadbytes m2 b ofs (size_chunk chunk) = Some(encode_val chunk v).
+Proof.
+MEMORY store_load
+MEMORY loadbytes_storebytes_same
+Theorem loadbytes_storebytes_same:
+  loadbytes m2 b ofs (Z.of_nat (length bytes)) = Some bytes.
+Proof.
+MEMORY loadbytes_store
+Theorem loadbytes_store_same:
+  loadbytes m2 b ofs (size_chunk chunk) = Some(encode_val chunk v).
+Proof.
+Theorem loadbytes_store_other:
+  forall b' ofs' n,
+  b' <> b
+  \/ n <= 0
+  \/ ofs' + n <= ofs
+  \/ ofs + size_chunk chunk <= ofs' ->
+  loadbytes m2 b' ofs' n = loadbytes m1 b' ofs' n.
+Proof.
+Theorem loadbytes_storebytes_same:
+  loadbytes m2 b ofs (Z.of_nat (length bytes)) = Some bytes.
+Proof.
+Theorem loadbytes_storebytes_disjoint:
+  forall b' ofs' len,
+  len >= 0 ->
+  b' <> b \/ Intv.disjoint (ofs', ofs' + len) (ofs, ofs + Z.of_nat (length bytes)) ->
+  loadbytes m2 b' ofs' len = loadbytes m1 b' ofs' len.
+Proof.
+Theorem loadbytes_storebytes_other:
+  forall b' ofs' len,
+  len >= 0 ->
+  b' <> b
+  \/ ofs' + len <= ofs
+  \/ ofs + Z.of_nat (length bytes) <= ofs' ->
+  loadbytes m2 b' ofs' len = loadbytes m1 b' ofs' len.
+Proof.

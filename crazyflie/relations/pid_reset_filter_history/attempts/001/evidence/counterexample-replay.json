@@ -1,0 +1,696 @@
+{
+  "schema": "five-counterexample-replay/1",
+  "status": "reproduced",
+  "property_id": "main.assertion.6",
+  "request_sha256": "2bf2554f272b7e04f0f5dfef4583a892097e16dd143fb8823a2cd2fb29993161",
+  "backend_manifest_sha256": "b80fef98efb088b187d20d981f9ed913503f7c80683aa541787598b0d4d105ae",
+  "model_manifests": [
+    {
+      "path": "crazyflie/models/pidReset/align/model/compcert-manifest.json",
+      "sha256": "40d6e2f1dcb6c63b9c20652323418830e6e07b4c85ffe9bdfbd404dbec692266"
+    },
+    {
+      "path": "crazyflie/models/pidUpdate/align/model/compcert-manifest.json",
+      "sha256": "b80fef98efb088b187d20d981f9ed913503f7c80683aa541787598b0d4d105ae"
+    }
+  ],
+  "cbmc_json": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/20261125T175604-a9bf77e927/five-cbmc/logs/003-traditional-actual-reset-update-history-counterexample.stdout.log",
+  "cbmc_json_sha256": "c6202a85b98e7ce354ab67caac4a24bf921555e2c614225c9a2e598195fb56b4",
+  "actual_trace_steps": 1392,
+  "discovery": "Fixed source-analysis candidate, independently confirmed by original native C/traditional CBMC; not unconstrained solver discovery.",
+  "input_state": {
+    "scope": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/scope.json",
+    "scope_sha256": "7bf7c7688417af7150b0c13b8fc2649087d90e36f6c1d1805643a00a40dd9e02",
+    "source_input_sha256": {
+      "crazyflie/models/pidReset/prepare/source/pidReset.c": "5b9d79ea927ae7f2ca8e5eec4f5736adb178fd2bf94d31db0a8b3d1bf89f355e",
+      "crazyflie/models/pidUpdate/prepare/source/pidUpdate.c": "9e535e6fbdfef924a2d1cbb9794d31ac37b4e24c8a877c1600d4ac5f82b662bf",
+      "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/harness.c": "af5c0a2e6b0802de1cdfd2665467dc4e4aa5526b3a8eb6f7812cb1ad249ae896",
+      "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/scope.json": "7bf7c7688417af7150b0c13b8fc2649087d90e36f6c1d1805643a00a40dd9e02"
+    },
+    "pid_bytes": 96,
+    "packet_bytes": 112,
+    "pid_offset": 8,
+    "common": "desired/measured/actual=+0; kp=ki=kff=0,kd=1,h=1/128,LI64,LU256; true filter/false yaw; stored a1=-241/256,a2=85/256,b0=b2=25/256,b1=25/128",
+    "difference": "A delay1=+0; B delay1=1; both delay2=+0",
+    "rocq": "Contract.packet false/true with real12-object allocation witnesses; no future-state hypotheses"
+  },
+  "fault_operation": {
+    "description": "Original pidReset writes only four PID error fields and retains filter delays; next original pidUpdate consumes them through original lpf2pApply. Final word equality is false.",
+    "reset_offsets": [
+      4,
+      8,
+      12,
+      16
+    ],
+    "filter_delays": [
+      84,
+      88
+    ],
+    "output_A_hex": "00000000",
+    "output_B_hex": "3e931200",
+    "output_B_exact": "18825/65536",
+    "interpretation": "Documented partial-reset history; no claim of deployed bug or flight reachability."
+  },
+  "memory_prefix": {
+    "source_object_writes": [
+      {
+        "trace_index": 164,
+        "lhs": "a.pid.error",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "32"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 165,
+        "lhs": "a.pid.prevMeasured",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "33"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 166,
+        "lhs": "a.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "34"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 167,
+        "lhs": "a.pid.deriv",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "35"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 173,
+        "lhs": "b.pid.error",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "32"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 174,
+        "lhs": "b.pid.prevMeasured",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "33"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 175,
+        "lhs": "b.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "34"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 176,
+        "lhs": "b.pid.deriv",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+          "function": "pidReset",
+          "line": "35"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 470,
+        "lhs": "a.pid.error",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "38"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 472,
+        "lhs": "a.pid.outP",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "48"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 496,
+        "lhs": "a.pid.dFilter.delay_element_2",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "lpf2pApply",
+          "line": "133"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 497,
+        "lhs": "a.pid.dFilter.delay_element_1",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "lpf2pApply",
+          "line": "134"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 501,
+        "lhs": "a.pid.deriv",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "73"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 513,
+        "lhs": "a.pid.outD",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "81"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 515,
+        "lhs": "a.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "84"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 629,
+        "lhs": "a.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "89"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 630,
+        "lhs": "a.pid.outI",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "92"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 632,
+        "lhs": "a.pid.outFF",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "95"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 747,
+        "lhs": "a.pid.prevMeasured",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "118"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 760,
+        "lhs": "b.pid.error",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "38"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 762,
+        "lhs": "b.pid.outP",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "48"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 786,
+        "lhs": "b.pid.dFilter.delay_element_2",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "lpf2pApply",
+          "line": "133"
+        },
+        "actual_value": {
+          "binary": "00111111100000000000000000000000",
+          "data": "1",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "3f800000"
+      },
+      {
+        "trace_index": 787,
+        "lhs": "b.pid.dFilter.delay_element_1",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "lpf2pApply",
+          "line": "134"
+        },
+        "actual_value": {
+          "binary": "00111111011100010000000000000000",
+          "data": "0.941406",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "3f710000"
+      },
+      {
+        "trace_index": 791,
+        "lhs": "b.pid.deriv",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "73"
+        },
+        "actual_value": {
+          "binary": "00111110100100110001001000000000",
+          "data": "0.287247",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "3e931200"
+      },
+      {
+        "trace_index": 803,
+        "lhs": "b.pid.outD",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "81"
+        },
+        "actual_value": {
+          "binary": "00111110100100110001001000000000",
+          "data": "0.287247",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "3e931200"
+      },
+      {
+        "trace_index": 805,
+        "lhs": "b.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "84"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 919,
+        "lhs": "b.pid.integ",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "89"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 920,
+        "lhs": "b.pid.outI",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "92"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 922,
+        "lhs": "b.pid.outFF",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "95"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      },
+      {
+        "trace_index": 1037,
+        "lhs": "b.pid.prevMeasured",
+        "source": {
+          "file": "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+          "function": "pidUpdate",
+          "line": "118"
+        },
+        "actual_value": {
+          "binary": "00000000000000000000000000000000",
+          "data": "0",
+          "name": "float",
+          "width": 32
+        },
+        "hex": "00000000"
+      }
+    ],
+    "actual_source_write_count": 30,
+    "driver_order": "two112 snapshots; new-ge resetA/resetB; two8 history copies; old-ge updateA/storeA then updateB/storeB; two4 word copies; two92 field copies",
+    "scope": "Full1392 raw steps retained. Source-attributed object stores are indexed; hidden initialization, temporaries and library IR steps are not asserted as original statements or one-to-one Csem steps."
+  },
+  "bit_observations": {
+    "actual_memcpy_words": {
+      "ua": {
+        "trace_index": 1063,
+        "actual_lhs": "byte_extract_little_endian(ua, 0l, unsigned char [4ul])",
+        "actual_bytes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "word_hex": "00000000",
+        "actual_value": {
+          "elements": [
+            {
+              "index": 0,
+              "value": {
+                "binary": "00000000",
+                "data": "0",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 1,
+              "value": {
+                "binary": "00000000",
+                "data": "0",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 2,
+              "value": {
+                "binary": "00000000",
+                "data": "0",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 3,
+              "value": {
+                "binary": "00000000",
+                "data": "0",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            }
+          ],
+          "name": "array"
+        }
+      },
+      "ub": {
+        "trace_index": 1083,
+        "actual_lhs": "byte_extract_little_endian(ub, 0l, unsigned char [4ul])",
+        "actual_bytes": [
+          0,
+          18,
+          147,
+          62
+        ],
+        "word_hex": "3e931200",
+        "actual_value": {
+          "elements": [
+            {
+              "index": 0,
+              "value": {
+                "binary": "00000000",
+                "data": "0",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 1,
+              "value": {
+                "binary": "00010010",
+                "data": "18",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 2,
+              "value": {
+                "binary": "10010011",
+                "data": "147",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            },
+            {
+              "index": 3,
+              "value": {
+                "binary": "00111110",
+                "data": "62",
+                "name": "integer",
+                "type": "unsigned char",
+                "width": 8
+              }
+            }
+          ],
+          "name": "array"
+        }
+      }
+    },
+    "source_final_fields": {
+      "a.pid.dFilter.delay_element_1": "00000000",
+      "a.pid.dFilter.delay_element_2": "00000000",
+      "a.pid.deriv": "00000000",
+      "a.pid.error": "00000000",
+      "a.pid.integ": "00000000",
+      "a.pid.outD": "00000000",
+      "a.pid.outFF": "00000000",
+      "a.pid.outI": "00000000",
+      "a.pid.outP": "00000000",
+      "a.pid.prevMeasured": "00000000",
+      "b.pid.dFilter.delay_element_1": "3f710000",
+      "b.pid.dFilter.delay_element_2": "3f800000",
+      "b.pid.deriv": "3e931200",
+      "b.pid.error": "00000000",
+      "b.pid.integ": "00000000",
+      "b.pid.outD": "3e931200",
+      "b.pid.outFF": "00000000",
+      "b.pid.outI": "00000000",
+      "b.pid.outP": "00000000",
+      "b.pid.prevMeasured": "00000000"
+    },
+    "note": "Trace1042/1043 ua/ub zeros are initialization. Actual final memcpy writes1063/1083 encode [00,00,00,00]/[00,12,93,3e]. Signedzero bits are preserved."
+  },
+  "native": {
+    "run": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/20261125T175604-a9bf77e927/five-cbmc",
+    "command_id": "002-native-original-reset-update-fixed-witness",
+    "stdout": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/20261125T175604-a9bf77e927/five-cbmc/logs/002-native-original-reset-update-fixed-witness.stdout.log",
+    "exit_code": 0,
+    "meaning": "exit0 confirms the expected single equality counterexample, not equality success."
+  },
+  "rocq": {
+    "status": "proved",
+    "exact_goals": 470,
+    "kernel_evidence": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/kernel-evidence.json",
+    "goal_validation": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/goal-validation.json",
+    "nonvacuity": "Actual12 allocations+2packet stores from every starting memory",
+    "driver": "Four real calls, newReset ge twice then originalPID ge twice, with exact original callA/storeA/callB/storeB order and8 CompCert memcpy observers",
+    "full_main_extraction_claimed": false
+  }
+}

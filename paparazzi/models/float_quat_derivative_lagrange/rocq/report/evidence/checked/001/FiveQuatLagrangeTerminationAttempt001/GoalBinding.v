@@ -1,0 +1,4 @@
+Require Import FiveQuatLagrangeTermination.Spec.
+Require Import FiveQuatLagrangeTerminationAttempt001.Proof.
+Definition goal_0 : FiveQuatLagrangeTermination.Spec.AllSuccessorsTerminate := FiveQuatLagrangeTerminationAttempt001.Proof.all_successors_terminate.
+Print Assumptions goal_0.

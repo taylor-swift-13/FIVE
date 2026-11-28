@@ -1,0 +1,566 @@
+
+FILE crazyflie/models/pidUpdate/prepare/source/bindings.json
+{
+  "schema": "five-source-bindings/1",
+  "entry": "pidUpdate",
+  "entry_signature": "float pidUpdate(PidObject *pid, const float measured, const bool isYawAngle)",
+  "original_source": {
+    "repository": "https://github.com/bitcraze/crazyflie-firmware",
+    "commit": "d794c5ca081d19aa1e1bbcb6fd4a3711784fb8b1",
+    "path": "src/utils/src/pid.c",
+    "snapshot": "prepare/report/evidence/upstream/src/utils/src/pid.c",
+    "sha256": "a3d6ec109253f3ceb28267ad5b4c92561341136dd931b1d117251acbac7d4d95"
+  },
+  "prepared_source": {
+    "path": "prepare/source/pidUpdate.c",
+    "sha256": "9e535e6fbdfef924a2d1cbb9794d31ac37b4e24c8a877c1600d4ac5f82b662bf"
+  },
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even"
+  },
+  "c_dialect": "C11 accepted subset",
+  "preprocessor_arguments": [
+    "-I/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source"
+  ],
+  "frontend_options": [],
+  "configuration": {
+    "CONFIG_CONTROLLER_PID_FILTER_ALL": 0
+  },
+  "dependencies": [
+    {
+      "path": "prepare/source/LICENSE.txt",
+      "sha256": "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+    },
+    {
+      "path": "prepare/source/MUSL-COPYRIGHT",
+      "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+    },
+    {
+      "path": "prepare/source/autoconf.h",
+      "sha256": "72389b75d90ef335e30445a3aa8764204927ad0ceececed5f319b4e6f7bcf545"
+    },
+    {
+      "path": "prepare/source/filter.h",
+      "sha256": "ff3084bc3975d20ab3917ba6c42c04485ea036e3c096f5e6f68718162806d57d"
+    },
+    {
+      "path": "prepare/source/math.h",
+      "sha256": "96f51e356e1176656e22ce1e4f00b6c8468240fc57f854f81bc394fdf91cf25e"
+    },
+    {
+      "path": "prepare/source/num.h",
+      "sha256": "4c12593c6a907ea05a2a7961b5dbb0c0332404977993fdb5db2c12f5b84fa880"
+    },
+    {
+      "path": "prepare/source/pid.h",
+      "sha256": "ffce1913a7fcb3f31e5bde313946ff3aea92a4c205b0a19238ae9231c716e087"
+    }
+  ],
+  "external_call_bindings": [
+    {
+      "original": "fminf/fmaxf and C99 classification macros from original firmware libm/toolchain (not recovered)",
+      "actual": "musl v1.2.5 concrete unchanged fminf/fmaxf C + binary32 specialization of exact __FLOAT_BITS and classification macros",
+      "provenance": {
+        "repository": "https://git.musl-libc.org/cgit/musl",
+        "mirror": "https://github.com/ifduyue/musl",
+        "tag": "v1.2.5",
+        "commit": "0784374d561435f7c787a555aeab8ede699ed298"
+      },
+      "implementation_verified": false,
+      "correspondence": "Original firmware newlib/musl equivalence not claimed; results apply to explicitly bound prepared C."
+    }
+  ],
+  "redirections": [
+    "fminf/fmaxf are defined by unchanged real musl C implementations in the same translation unit; their function bodies are not replaced by comparison-only clamps.",
+    "CompCert rejects long double even in dead generic sizeof branches. Every macro use has float type; the exact float branches are retained and all other type branches removed, preserving all binary32 bit patterns."
+  ],
+  "external_environment": [],
+  "call_closure": {
+    "entry": "pidUpdate",
+    "function_definitions": [
+      "pidUpdate",
+      "lpf2pApply",
+      "constrain",
+      "fminf",
+      "fmaxf",
+      "__FLOAT_BITS"
+    ],
+    "retained_runtime_branches": [
+      "yaw wrapping",
+      "D filtering",
+      "NaN derivative repair",
+      "integral/output limits"
+    ],
+    "unreachable_declarations": [],
+    "removed": "All unrelated PID/filter/num functions and declarations; original snapshots retained outside compile input."
+  },
+  "correspondence_obligations": [
+    "Extraction respects selected source-level dependency closure; no formal equivalence to full firmware translation unit is claimed.",
+    "Actual libm binding is musl, not the unrecovered original ARM/newlib environment.",
+    "No theorem establishes GCC, STM32/ARM or native hardware equivalence."
+  ]
+}
+
+
+FILE crazyflie/models/pidUpdate/prepare/source/filter.h
+/**
+ *    ||          ____  _ __
+ * +------+      / __ )(_) /_______________ _____  ___
+ * | 0xBC |     / __  / / __/ ___/ ___/ __ `/_  / / _ \
+ * +------+    / /_/ / / /_/ /__/ /  / /_/ / / /_/  __/
+ *  ||  ||    /_____/_/\__/\___/_/   \__,_/ /___/\___/
+ *
+ * Crazyflie control firmware
+ *
+ * Copyright (C) 2011-2012 Bitcraze AB
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, in version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ *
+ *
+ * pid.c - implementation of the PID regulator
+ */
+
+#ifndef FIVE_FILTER_H
+#define FIVE_FILTER_H
+typedef struct {
+  float a1;
+  float a2;
+  float b0;
+  float b1;
+  float b2;
+  float delay_element_1;
+  float delay_element_2;
+} lpf2pData;
+float lpf2pApply(lpf2pData*,float);
+#endif
+
+
+FILE crazyflie/models/pidUpdate/prepare/report/evidence/upstream/src/utils/interface/pid.h
+/**
+ *    ||          ____  _ __
+ * +------+      / __ )(_) /_______________ _____  ___
+ * | 0xBC |     / __  / / __/ ___/ ___/ __ `/_  / / _ \
+ * +------+    / /_/ / / /_/ /__/ /  / /_/ / / /_/  __/
+ *  ||  ||    /_____/_/\__/\___/_/   \__,_/ /___/\___/
+ *
+ * Crazyflie control firmware
+ *
+ * Copyright (C) 2011-2012 Bitcraze AB
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, in version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ *
+ *
+ * pid.h - implementation of the PID regulator
+ */
+#ifndef PID_H_
+#define PID_H_
+
+#include <stdbool.h>
+#include "filter.h"
+
+#define DEFAULT_PID_INTEGRATION_LIMIT 5000.0
+#define DEFAULT_PID_OUTPUT_LIMIT      0.0
+
+
+typedef struct
+{
+  float desired;      //< set point
+  float error;        //< error
+  float prevMeasured; //< previous measurement
+  float integ;        //< integral
+  float deriv;        //< derivative
+  float kp;           //< proportional gain
+  float ki;           //< integral gain
+  float kd;           //< derivative gain
+  float kff;          //< feedforward gain
+  float outP;         //< proportional output (debugging)
+  float outI;         //< integral output (debugging)
+  float outD;         //< derivative output (debugging)
+  float outFF;        //< feedforward output (debugging)
+  float iLimit;       //< integral limit, absolute value. '0' means no limit.
+  float outputLimit;  //< total PID output limit, absolute value. '0' means no limit.
+  float dt;           //< delta-time dt
+  lpf2pData dFilter;  //< filter for D term
+  bool enableDFilter; //< filter for D term enable flag
+} PidObject;
+
+/**
+ * PID object initialization.
+ *
+ * @param[out] pid   A pointer to the pid object to initialize.
+ * @param[in] desired  The initial set point.
+ * @param[in] kp        The proportional gain
+ * @param[in] ki        The integral gain
+ * @param[in] kd        The derivative gain
+ * @param[in] kff       The feedforward gain
+ * @param[in] dt        Delta time since the last call
+ * @param[in] samplingRate Frequency the update will be called
+ * @param[in] cutoffFreq   Frequency to set the low pass filter cutoff at
+ * @param[in] enableDFilter Enable setting for the D lowpass filter
+ */
+ void pidInit(PidObject* pid, const float desired, const float kp,
+              const float ki, const float kd, const float kff, const float dt,
+              const float samplingRate, const float cutoffFreq,
+              bool enableDFilter);
+
+/**
+ * Set the integral limit for this PID in deg.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] limit Pid integral swing limit.
+ */
+void pidSetIntegralLimit(PidObject* pid, const float limit);
+
+/**
+ * Reset the PID error values
+ *
+ * @param[in] pid    A pointer to the pid object.
+ * @param[in] initial Initial value of the controlled state.
+ */
+void pidReset(PidObject* pid, float initial);
+
+/**
+ * Update the PID parameters.
+ *
+ * @param[in] pid         A pointer to the pid object.
+ * @param[in] measured    The measured value
+ * @param[in] isYawAngle  Set to TRUE if it is a PID on yaw angle, set to false otherwise
+ * @return PID algorithm output
+ */
+float pidUpdate(PidObject* pid, const float measured, const bool isYawAngle);
+
+/**
+ * Set a new set point for the PID to track.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] desired The new set point
+ */
+void pidSetDesired(PidObject* pid, const float desired);
+
+/**
+ * Set a new set point for the PID to track.
+ * @return The set point
+ */
+float pidGetDesired(PidObject* pid);
+
+/**
+ * Find out if PID is active
+ * @return TRUE if active, FALSE otherwise
+ */
+bool pidIsActive(PidObject* pid);
+
+/**
+ * Set a new proportional gain for the PID.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] kp    The new proportional gain
+ */
+void pidSetKp(PidObject* pid, const float kp);
+
+/**
+ * Set a new integral gain for the PID.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] ki    The new integral gain
+ */
+void pidSetKi(PidObject* pid, const float ki);
+
+/**
+ * Set a new derivative gain for the PID.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] kd    The derivative gain
+ */
+void pidSetKd(PidObject* pid, const float kd);
+
+/**
+ * Set a new feed-froward gain for the PID.
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] kff    The new proportional gain
+ */
+void pidSetKff(PidObject* pid, const float kff);
+
+/**
+ * Set a new dt gain for the PID. Defaults to IMU_UPDATE_DT upon construction
+ *
+ * @param[in] pid   A pointer to the pid object.
+ * @param[in] dt    Delta time
+ */
+void pidSetDt(PidObject* pid, const float dt);
+
+/**
+ * Reset the Dfilter and set cutoff frequency
+ *
+ * @param[out] pid   A pointer to the pid object to initialize.
+ * @param[in] samplingRate Frequency the update will be called
+ * @param[in] cutoffFreq   Frequency to set the low pass filter cutoff at
+ * @param[in] enableDFilter Enable setting for the D lowpass filter
+*/
+void filterReset(PidObject* pid, const float samplingRate, const float cutoffFreq, bool enableDFilter);
+
+#endif /* PID_H_ */
+
+
+FILE crazyflie/models/pidUpdate/prepare/report/evidence/upstream/src/utils/interface/filter.h
+/**
+ *    ||          ____  _ __
+ * +------+      / __ )(_) /_______________ _____  ___
+ * | 0xBC |     / __  / / __/ ___/ ___/ __ `/_  / / _ \
+ * +------+    / /_/ / / /_/ /__/ /  / /_/ / / /_/  __/
+ *  ||  ||    /_____/_/\__/\___/_/   \__,_/ /___/\___/
+ *
+ * Crazyflie control firmware
+ *
+ * Copyright (C) 2011-2012 Bitcraze AB
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, in version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ *
+ * filter.h - Filtering functions
+ */
+#ifndef FILTER_H_
+#define FILTER_H_
+#include <stdint.h>
+#include "math.h"
+
+#define IIR_SHIFT         8
+
+int16_t iirLPFilterSingle(int32_t in, int32_t attenuation,  int32_t* filt);
+
+typedef struct {
+  float a1;
+  float a2;
+  float b0;
+  float b1;
+  float b2;
+  float delay_element_1;
+  float delay_element_2;
+} lpf2pData;
+
+void lpf2pInit(lpf2pData* lpfData, float sample_freq, float cutoff_freq);
+void lpf2pSetCutoffFreq(lpf2pData* lpfData, float sample_freq, float cutoff_freq);
+float lpf2pApply(lpf2pData* lpfData, float sample);
+float lpf2pReset(lpf2pData* lpfData, float sample);
+
+/** Second order low pass filter structure.
+ *
+ * using biquad filter with bilinear z transform
+ *
+ * http://en.wikipedia.org/wiki/Digital_biquad_filter
+ * http://www.earlevel.com/main/2003/03/02/the-bilinear-z-transform
+ *
+ * Laplace continious form:
+ *
+ *                 1
+ * H(s) = -------------------
+ *        s^2/w^2 + s/w*Q + 1
+ *
+ *
+ * Polynomial discrete form:
+ *
+ *        b0 + b1 z^-1 + b2 z^-2
+ * H(z) = ----------------------
+ *        a0 + a1 z^-1 + a2 z^-2
+ *
+ * with:
+ *  a0 = 1
+ *  a1 = 2*(K^2 - 1) / (K^2 + K/Q + 1)
+ *  a2 = (K^2 - K/Q + 1) / (K^2 + K/Q + 1)
+ *  b0 = K^2 / (K^2 + K/Q + 1)
+ *  b1 = 2*b0
+ *  b2 = b0
+ *  K = tan(pi*Fc/Fs) ~ pi*Fc/Fs = Ts/(2*tau)
+ *  Fc: cutting frequency
+ *  Fs: sampling frequency
+ *  Ts: sampling period
+ *  tau: time constant (tau = 1/(2*pi*Fc))
+ *  Q: gain at cutoff frequency
+ *
+ * Note that b[0]=b[2], so we don't need to save b[2]
+ */
+struct SecondOrderLowPass {
+  float a[2]; ///< denominator gains
+  float b[2]; ///< numerator gains
+  float i[2]; ///< input history
+  float o[2]; ///< output history
+};
+
+/** Init second order low pass filter.
+ *
+ * @param filter second order low pass filter structure
+ * @param tau time constant of the second order low pass filter
+ * @param Q Q value of the second order low pass filter
+ * @param sample_time sampling period of the signal
+ * @param value initial value of the filter
+ */
+static inline void init_second_order_low_pass(struct SecondOrderLowPass *filter, float tau, float Q, float sample_time,
+    float value)
+{
+  float K = tanf(sample_time / (2.0f * tau));
+  float poly = K * K + K / Q + 1.0f;
+  filter->a[0] = 2.0f * (K * K - 1.0f) / poly;
+  filter->a[1] = (K * K - K / Q + 1.0f) / poly;
+  filter->b[0] = K * K / poly;
+  filter->b[1] = 2.0f * filter->b[0];
+  filter->i[0] = filter->i[1] = filter->o[0] = filter->o[1] = value;
+}
+
+/** Update second order low pass filter state with a new value.
+ *
+ * @param filter second order low pass filter structure
+ * @param value new input value of the filter
+ * @return new filtered value
+ */
+static inline float update_second_order_low_pass(struct SecondOrderLowPass *filter, float value)
+{
+  float out = filter->b[0] * value
+              + filter->b[1] * filter->i[0]
+              + filter->b[0] * filter->i[1]
+              - filter->a[0] * filter->o[0]
+              - filter->a[1] * filter->o[1];
+  filter->i[1] = filter->i[0];
+  filter->i[0] = value;
+  filter->o[1] = filter->o[0];
+  filter->o[0] = out;
+  return out;
+}
+
+/** Get current value of the second order low pass filter.
+ *
+ * @param filter second order low pass filter structure
+ * @return current value of the filter
+ */
+static inline float get_second_order_low_pass(struct SecondOrderLowPass *filter)
+{
+  return filter->o[0];
+}
+
+struct SecondOrderLowPass_int {
+  int32_t a[2]; ///< denominator gains
+  int32_t b[2]; ///< numerator gains
+  int32_t i[2]; ///< input history
+  int32_t o[2]; ///< output history
+  int32_t loop_gain; ///< loop gain
+};
+
+/** Second order Butterworth low pass filter.
+ */
+typedef struct SecondOrderLowPass Butterworth2LowPass;
+
+/** Init a second order Butterworth filter.
+ *
+ * based on the generic second order filter
+ * with Q = 0.7071 = 1/sqrt(2)
+ *
+ * http://en.wikipedia.org/wiki/Butterworth_filter
+ *
+ * @param filter second order Butterworth low pass filter structure
+ * @param tau time constant of the second order low pass filter
+ * @param sample_time sampling period of the signal
+ * @param value initial value of the filter
+ */
+static inline void init_butterworth_2_low_pass(Butterworth2LowPass *filter, float tau, float sample_time, float value)
+{
+  init_second_order_low_pass((struct SecondOrderLowPass *)filter, tau, 0.7071, sample_time, value);
+}
+
+/** Update second order Butterworth low pass filter state with a new value.
+ *
+ * @param filter second order Butterworth low pass filter structure
+ * @param value new input value of the filter
+ * @return new filtered value
+ */
+static inline float update_butterworth_2_low_pass(Butterworth2LowPass *filter, float value)
+{
+  return update_second_order_low_pass((struct SecondOrderLowPass *)filter, value);
+}
+
+/** Get current value of the second order Butterworth low pass filter.
+ *
+ * @param filter second order Butterworth low pass filter structure
+ * @return current value of the filter
+ */
+static inline float get_butterworth_2_low_pass(Butterworth2LowPass *filter)
+{
+  return filter->o[0];
+}
+
+#endif //FILTER_H_
+
+
+FILE crazyflie/models/lpf2pApply/align/report/evidence/request.json
+MISSING
+
+FILE crazyflie/models/lpf2pApply/align/report/report.md
+# lpf2pApply automatic CompCert alignment
+
+Original prepared C exported by compcert-align.py export, namespace FiveCrazyflieLPF2P. Source.v, original Csem/Cexec wrapper, preprocessed source, manifest and generated parameterized safety/termination templates compiled and their declarations were independently checked. Fresh source audit command004 passed. All machine arguments/memories and the nonfinite fallback branch remain; no proof-domain trimming or manual AST translation occurred.
+
+Call closure is lpf2pApply plus actual ordinary __FLOAT_BITS. There are no reachable ordinary external calls. The explicit musl binary32 classification binding remains real C. All98 current actual CBMC IDs, positions, scopes and raw input hashes are mapped as pending proof; generation is not correctness evidence.
+
+Actual invocation issues:2 found,2 resolved,0 unresolved. First invocation used the C name instead of required exported f_NAME; second request had a semantically equivalent but nonidentical trust-boundary description rejected by the tool target contract. Both failures and the initial request snapshot remain. Corrected invocation uses the exact installed target metadata; no source or runtime branch changed. These are interface corrections, not proof counterexamples.
+
+Requested/observed gpt-6.1-sol Ultra; shared receipt in prepare/report/evidence/runtime-config.json. Outer align costs include real failures/export/audit; nested exporter receipts are tool-workflow subsets and must not be added twice. Remaining obligations are all requested safety/termination/per-ID and arbitrary-cycle numerical proofs, handled in rocq and relations.
+
+void pidReset(PidObject* pid, const float actual)
+{
+  pid->error        = 0;
+  pid->prevMeasured = actual;
+  pid->integ        = 0;
+  pid->deriv        = 0;
+}
+
+void pidSetDesired(PidObject* pid, const float desired)
+{
+  pid->desired = desired;
+}
+
+float pidGetDesired(PidObject* pid)
+{
+  return pid->desired;
+}
+
+bool pidIsActive(PidObject* pid)
+{
+  bool isActive = true;
+
+  if (pid->kp < 0.0001f && pid->ki < 0.0001f && p

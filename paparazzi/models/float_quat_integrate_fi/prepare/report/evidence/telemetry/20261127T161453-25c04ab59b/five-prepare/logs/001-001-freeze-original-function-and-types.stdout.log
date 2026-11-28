@@ -1,0 +1,26 @@
+void float_quat_integrate_fi(struct FloatQuat *q, const struct FloatRates *omega, const float dt)
+{
+  const float qi = q->qi;
+  const float qx = q->qx;
+  const float qy = q->qy;
+  const float qz = q->qz;
+  const float dp = 0.5 * dt * omega->p;
+  const float dq = 0.5 * dt * omega->q;
+  const float dr = 0.5 * dt * omega->r;
+  q->qi = qi    - dp * qx - dq * qy - dr * qz;
+  q->qx = dp * qi +    qx + dr * qy - dq * qz;
+  q->qy = dq * qi - dr * qx +    qy + dp * qz;
+  q->qz = dr * qi + dq * qx - dp * qy +    qz;
+}
+struct FloatQuat {
+  float qi;
+  float qx;
+  float qy;
+  float qz;
+};
+struct FloatRates {
+  float p; ///< in rad/s
+  float q; ///< in rad/s
+  float r; ///< in rad/s
+};
+source sha 4951391f9d95634ff9d21abe7e9586f296ec9a7377138ff2939b5586828a6138

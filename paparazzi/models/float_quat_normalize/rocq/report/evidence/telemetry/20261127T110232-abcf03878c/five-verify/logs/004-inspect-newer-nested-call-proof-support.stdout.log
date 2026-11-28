@@ -1,0 +1,999 @@
+CASE crazyflie/models/pidUpdate/rocq
+FILE crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/Terminal.v
+From Stdlib Require Import List ZArith Lia Reals.
+From compcert Require Import Coqlib Integers Floats AST Values Memory Memdata Ctypes Csem Smallstep.
+From PprzTrigRelationSupport Require Import Total.
+From FivePIDSupport Require Import Contract Chain Roundoff.
+From FivePIDRecheck Require Import Spec.
+Import ListNotations.
+Local Open Scope Z_scope.
+Theorem pointer_safety:PointerSafety.
+Proof. intros args m[b[p[s[y[ARGS[MEM DOM]]]]]];subst args;eapply Total.total_no_error;eapply pid_call_total;eauto. Qed.
+Lemma field_from_memory:forall mf b p s j P,PidMemory mf b p s->(j<23)%nat->P(s j)->Field mf b p j P.
+Proof. intros;exists(s j);split;[eapply pid_load;eauto|assumption]. Qed.
+Theorem all_assertions:forall n,(1<=n<=9)%nat->Assertion n.
+Proof.
+ intros n RANGE b p s y m MEM DOM v mf[t PATH].
+ pose proof(Total.total_result _ _ _ _ _ _(pid_call_total b p s y m MEM DOM)PATH)as[VALUE[OBJECT[FRAME VALID]]].
+ pose proof(domain_numerical s y DOM)as N.
+ destruct n as[|[|[|[|[|[|[|[|[|[|n]]]]]]]]]];try lia.
+ - exists(output s y);split;[exact VALUE|exact(proj1(num_output _ _ N))].
+ - split;[eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_error _ _ N))]|];split.
+   + eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_derivative _ _ N))].
+   + eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_integral _ _ N))].
+ - split;[eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_P _ _ N))]|];split;[eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_D _ _ N))]|];split.
+   + eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_I _ _ N))].
+   + eapply field_from_memory;[exact OBJECT|lia|exact(proj1(num_FF _ _ N))].
+ - eapply field_from_memory;[exact OBJECT|lia|exact(num_error _ _ N)].
+ - eapply field_from_memory;[exact OBJECT|lia|exact(num_derivative _ _ N)].
+ - eapply field_from_memory;[exact OBJECT|lia|exact(num_integral _ _ N)].
+ - exists(output s y);split;[exact VALUE|exact(num_output _ _ N)].
+ - eapply field_from_memory;[exact OBJECT|lia|reflexivity].
+ - exact FRAME.
+Qed.
+Lemma wrapper_access:forall m b j,Wrapper112 m b->0<=j<112->Mem.valid_access m Mint8unsigned b j Writable.
+Proof.
+ intros m b j RW J;constructor.
+ - intros z Z;apply RW;cbn[size_chunk]in Z;lia.
+ - cbn[align_chunk];exists j;ring.
+Qed.
+Theorem loop_safety:LoopSafety.
+Proof.
+ intros m b before W B j J;split;[lia|];split;[apply Int64.unsigned_repr;change(0<=j<=18446744073709551615);lia|];split.
+ - eapply Mem.perm_valid_block;apply W;exact J.
+ - split.
+   + eapply Mem.perm_valid_block;apply B;exact J.
+   + split;[eapply Mem.valid_access_implies;[apply wrapper_access;assumption|constructor]|apply wrapper_access;assumption].
+Qed.
+Print Assumptions pointer_safety.
+Print Assumptions all_assertions.
+Print Assumptions loop_safety.
+
+FILE crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/Proof.v
+From Stdlib Require Import List String ZArith Lia.
+From compcert Require Import Coqlib Integers Floats AST Values Memory Ctypes Csyntax Csem Smallstep.
+From FivePIDSupport Require Import Contract FloatClass.
+From FivePIDRecheckSupport Require Import MathGuards.
+From FiveCrazyfliePID Require Import Source Execution.
+From FivePIDRecheck Require Import Spec.
+From FivePIDRecheckAttempt001 Require Import Terminal HelperRegions TrackedChain.
+Export Stdlib.Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope Z_scope.
+Theorem ready_binary_operation:forall args m,Precondition args m->forall t a k e mf op v w,
+ star Csem.step Execution.ge(Execution.entry args m)t(ExprState Source.f_pidUpdate a k e mf)->
+ BinaryOccurrence a op v w->fp_binary_math_guard op v w.
+Proof.
+ intros args m PRE t a k e mf op v w PATH OCC.
+ pose proof(runtime_source_control args m PRE t _ PATH)as[FUNCTION GUARD].
+ eapply current_binary_guard;[apply GUARD;reflexivity|exact OCC].
+Qed.
+Lemma lpf_not_in_family:~In Source.f_lpf2pApply(Source.f_pidUpdate::helper_functions).
+Proof. cbn[helper_functions In];intros[B|[B|[B|[B|[B|[]]]]]];discriminate B. Qed.
+Definition LPActive(st:Csem.state):Prop:=match st with
+ State f _ _ _ _|ExprState f _ _ _ _|Callstate(Internal f)_ _ _=>f=Source.f_lpf2pApply|_=>False end.
+Theorem lpf_unreachable:forall args m,Precondition args m->forall t st,
+ star Csem.step Execution.ge(Execution.entry args m)t st->~LPActive st.
+Proof.
+ intros args m PRE t st PATH;pose proof(runtime_source_control args m PRE t st PATH)as CTRL.
+ destruct st as[f code k e mm|f expr k e mm|fd vs k mm|v k mm|];cbn[LPActive]in *;try tauto.
+ - intro EQ;subst f;destruct CTRL as[[BAD IN]|IN];[discriminate BAD|apply lpf_not_in_family;right;exact IN].
+ - intro EQ;subst f;apply lpf_not_in_family;exact(proj1 CTRL).
+ - destruct fd;[intro EQ;subst;apply lpf_not_in_family;exact CTRL|tauto].
+Qed.
+Definition disabled_statements:list statement:=[yes(head 2);yes(head 6);yes(head 7);yes(head 8)].
+Lemma disabled_not_allowed:forall st,In st disabled_statements->~In st allowed_statements.
+Proof.
+ intros st H;destruct H as[<-|[<-|[<-|[<-|[]]]]];vm_compute;intuition discriminate.
+Qed.
+Theorem disabled_source_statements_unreachable:forall args m,Precondition args m->forall t code k e mf,
+ star Csem.step Execution.ge(Execution.entry args m)t(State Source.f_pidUpdate code k e mf)->~In code disabled_statements.
+Proof.
+ intros args m PRE t code k e mf PATH DISABLED.
+ pose proof(runtime_source_control args m PRE t _ PATH)as[[_ ALLOWED]|HELPER].
+ - eapply disabled_not_allowed;[exact DISABLED|exact ALLOWED].
+ - eapply helper_not_pid;[exact HELPER|reflexivity].
+Qed.
+Theorem finite_isfinite_binding:forall x,finite32 x->
+ Int.ltu(Int.and(Float32.to_bits x)(Int.repr 2147483647))(Int.repr 2139095040)=true.
+Proof.
+ intros x FIN;pose proof(finite_mask_bits x FIN)as RANGE;unfold Int.ltu.
+ rewrite Int.unsigned_repr by(change(0<=2139095040<=4294967295);lia);rewrite zlt_true by lia;reflexivity.
+Qed.
+Print Assumptions ready_binary_operation.
+Print Assumptions lpf_unreachable.
+Print Assumptions disabled_source_statements_unreachable.
+Print Assumptions finite_isfinite_binding.
+Theorem property_000:Spec.property_goal "lpf2pApply.pointer_dereference.1"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_001:Spec.property_goal "lpf2pApply.pointer_dereference.2"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_002:Spec.property_goal "lpf2pApply.pointer_dereference.3"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_003:Spec.property_goal "lpf2pApply.pointer_dereference.4"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_004:Spec.property_goal "lpf2pApply.pointer_dereference.5"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_005:Spec.property_goal "lpf2pApply.pointer_dereference.6"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_006:Spec.property_goal "lpf2pApply.pointer_dereference.7"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_007:Spec.property_goal "lpf2pApply.pointer_dereference.8"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_008:Spec.property_goal "lpf2pApply.pointer_dereference.9"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_009:Spec.property_goal "lpf2pApply.pointer_dereference.10"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_010:Spec.property_goal "lpf2pApply.pointer_dereference.11"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_011:Spec.property_goal "lpf2pApply.pointer_dereference.12"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_012:Spec.property_goal "lpf2pApply.NaN.1"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_013:Spec.property_goal "lpf2pApply.overflow.1"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_014:Spec.property_goal "lpf2pApply.NaN.2"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_015:Spec.property_goal "lpf2pApply.overflow.2"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_016:Spec.property_goal "lpf2pApply.pointer_dereference.13"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_017:Spec.property_goal "lpf2pApply.pointer_dereference.14"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_018:Spec.property_goal "lpf2pApply.pointer_dereference.15"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_019:Spec.property_goal "lpf2pApply.pointer_dereference.16"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_020:Spec.property_goal "lpf2pApply.pointer_dereference.17"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_021:Spec.property_goal "lpf2pApply.pointer_dereference.18"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_022:Spec.property_goal "lpf2pApply.pointer_dereference.19"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_023:Spec.property_goal "lpf2pApply.pointer_dereference.20"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_024:Spec.property_goal "lpf2pApply.pointer_dereference.21"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_025:Spec.property_goal "lpf2pApply.pointer_dereference.22"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_026:Spec.property_goal "lpf2pApply.pointer_dereference.23"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_027:Spec.property_goal "lpf2pApply.pointer_dereference.24"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_028:Spec.property_goal "lpf2pApply.NaN.3"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_029:Spec.property_goal "lpf2pApply.overflow.3"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_030:Spec.property_goal "lpf2pApply.NaN.4"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_031:Spec.property_goal "lpf2pApply.overflow.4"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_032:Spec.property_goal "lpf2pApply.pointer_dereference.25"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_033:Spec.property_goal "lpf2pApply.pointer_dereference.26"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_034:Spec.property_goal "lpf2pApply.pointer_dereference.27"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_035:Spec.property_goal "lpf2pApply.pointer_dereference.28"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_036:Spec.property_goal "lpf2pApply.pointer_dereference.29"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_037:Spec.property_goal "lpf2pApply.pointer_dereference.30"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_038:Spec.property_goal "lpf2pApply.NaN.5"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_039:Spec.property_goal "lpf2pApply.overflow.5"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_040:Spec.property_goal "lpf2pApply.pointer_dereference.31"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_041:Spec.property_goal "lpf2pApply.pointer_dereference.32"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_042:Spec.property_goal "lpf2pApply.pointer_dereference.33"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_043:Spec.property_goal "lpf2pApply.pointer_dereference.34"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_044:Spec.property_goal "lpf2pApply.pointer_dereference.35"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_045:Spec.property_goal "lpf2pApply.pointer_dereference.36"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_046:Spec.property_goal "lpf2pApply.pointer_dereference.37"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_047:Spec.property_goal "lpf2pApply.pointer_dereference.38"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_048:Spec.property_goal "lpf2pApply.pointer_dereference.39"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_049:Spec.property_goal "lpf2pApply.pointer_dereference.40"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_050:Spec.property_goal "lpf2pApply.pointer_dereference.41"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_051:Spec.property_goal "lpf2pApply.pointer_dereference.42"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_052:Spec.property_goal "lpf2pApply.NaN.6"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_053:Spec.property_goal "lpf2pApply.overflow.6"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_054:Spec.property_goal "lpf2pApply.NaN.7"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_055:Spec.property_goal "lpf2pApply.overflow.7"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_056:Spec.property_goal "lpf2pApply.pointer_dereference.43"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_057:Spec.property_goal "lpf2pApply.pointer_dereference.44"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_058:Spec.property_goal "lpf2pApply.pointer_dereference.45"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_059:Spec.property_goal "lpf2pApply.pointer_dereference.46"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_060:Spec.property_goal "lpf2pApply.pointer_dereference.47"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_061:Spec.property_goal "lpf2pApply.pointer_dereference.48"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_062:Spec.property_goal "lpf2pApply.pointer_dereference.49"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_063:Spec.property_goal "lpf2pApply.pointer_dereference.50"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_064:Spec.property_goal "lpf2pApply.pointer_dereference.51"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_065:Spec.property_goal "lpf2pApply.pointer_dereference.52"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_066:Spec.property_goal "lpf2pApply.pointer_dereference.53"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_067:Spec.property_goal "lpf2pApply.pointer_dereference.54"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_068:Spec.property_goal "lpf2pApply.NaN.8"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_069:Spec.property_goal "lpf2pApply.overflow.8"%string.
+Proof. change Spec.RuntimeSourceControl;exact TrackedChain.runtime_source_control. Qed.
+Theorem property_070
+FILE crazyflie/models/pidUpdate/rocq/support/Contract.v
+From Stdlib Require Import List ZArith Reals.
+From compcert Require Import Integers Floats AST Values Memory Memdata Csem Smallstep.
+From Flocq Require Import IEEE754.Binary.
+From FiveCrazyfliePID Require Import Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition real32(f:float32):R:=B2R 24 128 f.
+Definition finite32(f:float32):Prop:=is_finite 24 128 f=true.
+Definition h:float32:=Float32.of_bits(Int.repr 1006632960).
+Definition li:float32:=Float32.of_bits(Int.repr 1115684864).
+Definition lu:float32:=Float32.of_bits(Int.repr 1132462080).
+Definition Snapshot:=nat->float32.
+Definition base(p:ptrofs):Z:=Ptrofs.unsigned p.
+Definition float_offset(j:nat):Z:=4*Z.of_nat j.
+Record PidMemory(m:mem)(b:block)(p:ptrofs)(s:Snapshot):Prop:={
+ pid_offset:0<=base p /\ base p+96<=Ptrofs.max_unsigned;
+ pid_load:forall j,(j<23)%nat->Mem.load Mfloat32 m b(base p+float_offset j)=Some(Vsingle(s j));
+ pid_write:forall j,(j<23)%nat->Mem.valid_access m Mfloat32 b(base p+float_offset j) Writable;
+ pid_enable:Mem.load Mbool m b(base p+92)=Some(Vint Int.zero);
+ pid_enable_write:Mem.valid_access m Mbool b(base p+92) Writable
+}.
+Definition Bounded(x:float32)(limit:R):Prop:=finite32 x /\ (Rabs(real32 x)<=limit)%R.
+Definition Domain(s:Snapshot)(measured:float32):Prop:=
+ Bounded(s 0%nat)16 /\ Bounded(s 2%nat)16 /\ Bounded(s 3%nat)64 /\
+ (forall j,In j[5%nat;6%nat;7%nat;8%nat]->Bounded(s j)16) /\
+ s 13%nat=li /\ s 14%nat=lu /\ s 15%nat=h /\
+ (forall j,(j<23)%nat->finite32(s j)) /\Bounded measured 16.
+Definition Precondition(args:list val)(m:mem):Prop:=
+ exists b p s measured,args=[Vptr b p;Vsingle measured;Vint Int.zero] /\
+ PidMemory m b p s /\Domain s measured.
+Definition dirty:list Z:=[4;8;12;16;36;40;44;48].
+Definition footprint(offsets:list Z)(z:Z):Prop:=exists off,In off offsets /\off<=z<off+4.
+Definition Frame(m mf:mem)(b:block)(p:ptrofs)(offsets:list Z):Prop:=
+ forall bb z,Mem.valid_block m bb ->(bb<>b \/~footprint offsets(z-base p))->
+ Mem.loadbytes mf bb z 1=Mem.loadbytes m bb z 1.
+Definition Returns(args:list val)(m:mem)(v:val)(mf:mem):Prop:=
+ exists t,star Csem.step Execution.ge(Execution.entry args m)t(Returnstate v Kstop mf).
+Definition clip32(L x:float32):float32:=
+ if Float32.cmp Clt x(Float32.neg L)then Float32.neg L else
+ if Float32.cmp Cgt x L then L else x.
+Definition error(s:Snapshot)(y:float32):float32:=Float32.sub(s 0%nat)y.
+Definition derivative(s:Snapshot)(y:float32):float32:=Float32.div(Float32.neg(Float32.sub y(s 2%nat)))(s 15%nat).
+Definition integral(s:Snapshot)(y:float32):float32:=
+ clip32(s 13%nat)(Float32.add(s 3%nat)(Float32.mul(error s y)(s 15%nat))).
+Definition outP(s:Snapshot)(y:float32):float32:=Float32.mul(s 5%nat)(error s y).
+Definition outD(s:Snapshot)(y:float32):float32:=Float32.mul(s 7%nat)(derivative s y).
+Definition outI(s:Snapshot)(y:float32):float32:=Float32.mul(s 6%nat)(integral s y).
+Definition outFF(s:Snapshot):float32:=Float32.mul(s 8%nat)(s 0%nat).
+Definition output(s:Snapshot)(y:float32):float32:=
+ clip32(s 14%nat)(Float32.add(Float32.add(Float32.add(Float32.add Float32.zero(outP s y))(outD s y))(outI s y))(outFF s)).
+Definition updated(s:Snapshot)(y:float32)(j:nat):float32:=
+ match j with 1%nat=>error s y|2%nat=>y|3%nat=>integral s y|4%nat=>derivative s y|
+ 9%nat=>outP s y|10%nat=>outI s y|11%nat=>outD s y|12%nat=>outFF s|_=>s j end.
+Definition CallSummary:Prop:=forall b p s y m,
+ PidMemory m b p s->Domain s y->exists mf,
+ Returns[Vptr b p;Vsingle y;Vint Int.zero]m(Vsingle(output s y))mf /\
+ PidMemory mf b p(updated s y) /\Frame m mf b p dirty.
+
+Definition EveryCallSummary:Prop:=forall b p s y m,
+ PidMemory m b p s->Domain s y->forall v mf,
+ Returns[Vptr b p;Vsingle y;Vint Int.zero]m v mf->
+ v=Vsingle(output s y) /\PidMemory mf b p(updated s y) /\Frame m mf b p dirty.
+
+FILE crazyflie/models/pidUpdate/rocq/no_error/attempts/001/Proof.v
+From Stdlib Require Import List.
+From compcert Require Import Integers Values Memory Csem Smallstep.
+From FiveShared.verification Require Import Obligations.
+From PprzTrigRelationSupport Require Import Total.
+From FiveCrazyfliePID Require Import Execution.
+From FivePIDSupport Require Import Contract Chain.
+From FivePIDSafety Require Import Spec.
+From FiveCrazyfliePID.proof Require Import Obligations.
+Require FivePIDTermination.Proof.
+Import ListNotations.
+Theorem no_error_proved:FivePIDSafety.Spec.NoError.
+Proof.
+ intros args m [b[p[s[y[ARGS[MEM DOM]]]]]];subst args.
+ eapply Total.total_no_error;eapply pid_call_total;eauto.
+Qed.
+Theorem normal_call_summary_proved:FivePIDSafety.Spec.NormalCallSummary.
+Proof.
+ intros b p s y m MEM DOM.
+ destruct(total_return_exists _ _ _ (pid_call_total b p s y m MEM DOM))as[v[mf[t[PATH[VALUE[OBJECT[FRAME VALID]]]]]]].
+ subst v;exists mf;split;[exists t;exact PATH|split;assumption].
+Qed.
+Theorem all_returns_proved:FivePIDSafety.Spec.AllReturns.
+Proof.
+ intros b p s y m MEM DOM v mf [t PATH].
+ pose proof(Total.total_result _ _ _ _ _ _ (pid_call_total b p s y m MEM DOM) PATH)as[VALUE[OBJECT[FRAME VALID]]].
+ exact(conj VALUE(conj OBJECT FRAME)).
+Qed.
+Print Assumptions no_error_proved.
+Print Assumptions normal_call_summary_proved.
+Print Assumptions all_returns_proved.
+
+Local Transparent Execution.ge.
+Theorem generated_no_error_proved:
+ FiveCrazyfliePID.proof.Obligations.no_error_goal Contract.Precondition.
+Proof. exact no_error_proved. Qed.
+Theorem generated_termination_proved:
+ FiveCrazyfliePID.proof.Obligations.termination_goal Contract.Precondition.
+Proof. intros args m PRE;exact(FivePIDTermination.Proof.termination_proved args m). Qed.
+Print Assumptions generated_no_error_proved.
+Print Assumptions generated_termination_proved.
+
+FILE crazyflie/models/pidUpdate/rocq/termination/attempts/001/Proof.v
+From Stdlib Require Import List Bool Arith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FiveCrazyfliePID Require Import Source Execution.
+From FivePIDTerminationSupport Require Import TargetTermination.
+From FivePIDTermination Require Import Spec.
+Import ListNotations.
+Local Open Scope nat_scope.
+Module T := TargetTermination.
+Definition ge := Execution.ge.
+Definition ast_prog:AST.program Csyntax.fundef type :=
+ {| AST.prog_defs:=Source.global_definitions;
+    AST.prog_public:=Source.public_idents;AST.prog_main:=Source._main |}.
+Lemma source_ast:program_of_program Source.prog=ast_prog.
+Proof.
+ unfold Source.prog,Csyntaxdefs.mkprogram,program_of_program.
+ destruct(Csyntaxdefs.build_composite_env' Source.composites I);reflexivity.
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,Execution.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Global Opaque ge Execution.ge.
+
+Definition symbol_block(id:ident):block :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>b|None=>1%positive end.
+Definition block_cost(b:block):nat :=
+ if Pos.eqb b(symbol_block Source._pidUpdate) then 50000 else
+ if Pos.eqb b(symbol_block Source._constrain) then 5000 else
+ if Pos.eqb b(symbol_block Source._lpf2pApply) then 5000 else
+ if Pos.eqb b(symbol_block Source._fminf) then 1000 else
+ if Pos.eqb b(symbol_block Source._fmaxf) then 1000 else
+ if Pos.eqb b(symbol_block Source.___FLOAT_BITS) then 100 else 10.
+Definition symbol_cost(id:ident):nat :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>block_cost b|None=>0 end.
+Lemma symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b ->
+ symbol_cost id=block_cost b.
+Proof.
+ intros id b FIND;unfold symbol_cost;rewrite ge_base in FIND;rewrite FIND;reflexivity.
+Qed.
+Definition allowed(fd:Csyntax.fundef):Prop :=
+ exists id,In(id,Gfun fd)Source.global_definitions.
+Definition no_function_declarations(vars:list(ident*type)):Prop :=
+ forall id ps ret cc,~In(id,Tfunction ps ret cc)vars.
+Lemma env_set_no_functions:forall e id b ty,
+ T.env_no_functions e ->
+ (forall ps ret cc,ty<>Tfunction ps ret cc) ->
+ T.env_no_functions(PTree.set id(b,ty)e).
+Proof.
+ intros e id b ty EN NT;unfold T.env_no_functions;intros id' b' ps ret cc.
+ rewrite PTree.gsspec;destruct(peq id' id);subst.
+ - intro EQ;inversion EQ;subst;eapply NT;reflexivity.
+ - apply EN.
+Qed.
+Lemma allocation_no_functions:forall e m vars e' m',
+ alloc_variables ge e m vars e' m' ->
+ no_function_declarations vars -> T.env_no_functions e -> T.env_no_functions e'.
+Proof.
+ intros e m vars e' m' AL;induction AL;intros NF EN;auto.
+ apply IHAL.
+ - intros id' ps ret cc IN;apply(NF id' ps ret cc);right;exact IN.
+ - apply env_set_no_functions;auto.
+   intros ps ret cc EQ;subst ty;apply(NF id ps ret cc);left;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Proof. intros v fd FIND;rewrite ge_base in FIND;exact(Genv.find_funct_inversion ast_prog v FIND). Qed.
+Fixpoint internal_functions(defs:list(ident*globdef Csyntax.fundef type)):list function :=
+ match defs with []=>[] |(_,Gfun(Internal f))::rest=>f::internal_functions rest | _::rest=>internal_functions rest end.
+Lemma internal_functions_in:forall defs id f,
+ In(id,Gfun(Internal f))defs -> In f(internal_functions defs).
+Proof.
+ induction defs as [|[id0 gd]rest IH];simpl;intros id f IN;[contradiction|].
+ destruct IN as [EQ|IN].
+ - inversion EQ;subst;simpl;auto.
+ - destruct gd as [fd|gv];[destruct fd|];simpl;eauto.
+Qed.
+Lemma internal_cases:forall f,allowed(Internal f) ->
+ In f[Source.f___FLOAT_BITS;Source.f_pidUpdate;Source.f_lpf2pApply;
+ Source.f_constrain;Source.f_fmaxf;Source.f_fminf].
+Proof. intros f[id IN];exact(internal_functions_in _ _ _ IN). Qed.
+Ltac cases_function :=
+ intros f AL;destruct(internal_cases f AL)as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]];
+ try contradiction;subst f.
+Lemma internal_body:forall f,allowed(Internal f) -> T.core_stmt(fn_body f).
+Proof.
+ cases_function;cbn[fn_body Source.f___FLOAT_BITS Source.f_pidUpdate Source.f_lpf2pApply
+ Source.f_constrain Source.f_fmaxf Source.f_fminf T.core_stmt T.core_expr T.core_exprlist];
+ repeat split;try exact I;repeat constructor.
+Qed.
+Lemma internal_no_function_declarations:forall f,allowed(Internal f) ->
+ no_function_declarations(fn_params f++fn_vars f).
+Proof.
+ cases_function;unfold no_function_declarations;intros id ps ret cc;
+ cbn[fn_params fn_vars Source.f___FLOAT_BITS Source.f_pidUpdate Source.f_lpf2pApply
+ Source.f_constrain Source.f_fmaxf Source.f_fminf List.app In];
+ intros BAD;repeat destruct BAD as[BAD|BAD];try contradiction;discriminate BAD.
+Qed.
+Lemma internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> T.env_no_functions e.
+Proof.
+ intros f AL m e m' A;apply(allocation_no_functions _ _ _ _ _ A).
+ - apply internal_no_function_declarations;exact AL.
+ - intros id b ps ret cc;rewrite PTree.gempty;discriminate.
+Qed.
+Definition checked_budgets:bool :=
+ forallb(fun pair=>match snd pair with
+ | Gfun fd=>Nat.ltb(T.activation_rank block_cost symbol_cost fd+2)(1+block_cost(fst pair))
+ | Gvar _=>true end)(PTree.elements(Genv.genv_defs(Genv.globalenv ast_prog))).
+Lemma budgets_checked:checked_budgets=true.
+Proof. vm_compute;reflexivity. Qed.
+Local Opaque ast_prog block_cost symbol_cost.
+Lemma call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ T.activation_rank block_cost symbol_cost fd+2<1+T.pointer_cost block_cost v.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND;destruct v;cbn[Genv.find_funct]in FIND;try discriminate.
+ destruct(Ptrofs.eq_dec i Ptrofs.zero);try discriminate.
+ apply Genv.find_funct_ptr_iff in FIND.
+ pose proof(budgets_checked)as CHECK;unfold checked_budgets in CHECK.
+ apply forallb_forall with(x:=(b,Gfun fd))in CHECK.
+ - apply Nat.ltb_lt in CHECK;exact CHECK.
+ - unfold Genv.find_def in FIND.
+   exact(@PTree.elements_correct _ (Genv.genv_defs(Genv.globalenv ast_prog)) b (Gfun fd) FIND).
+Qed.
+Theorem source_entry:forall args m,
+ T.source_state block_cost symbol_cost allowed(Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists Source._pidUpdate;cbn[Source.global_definitions In].
+ repeat first[left;reflexivity|right].
+Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(Execution.entry args m).
+Proof.
+ intros;apply(T.all_successors_accessible ge block_cost symbol_cost symbol_cost_binding allowed allowed_call internal_body internal_env call_budget).
+ apply source_entry.
+Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions internal_body.
+Print Assumptions budgets_checked.
+
+Theorem termination_proved : Spec.Termination.
+Proof. exact all_successor_termination. Qed.
+Print Assumptions termination_proved.
+
+CASE crazyflie/models/filterReset_cmath/rocq
+FILE crazyflie/models/filterReset_cmath/rocq/no_error/attempts/001/Proof.v
+Require FiveClosedFilterSafety.Spec FivePIDCompleteResetAttempt003.Proof.
+Theorem proved: FiveClosedFilterSafety.Spec.Goal.
+Proof. exact FivePIDCompleteResetAttempt003.Proof.filter_no_error. Qed.
+Print Assumptions proved.
+
+FILE crazyflie/models/filterReset_cmath/rocq/termination/attempts/001/Proof.v
+Require FiveClosedFilterTermination.Spec FivePIDCompleteResetAttempt003.Proof.
+Theorem proved: FiveClosedFilterTermination.Spec.Goal.
+Proof. exact FivePIDCompleteResetAttempt003.Proof.filter_termination. Qed.
+Print Assumptions proved.
+
+CASE crazyflie/models/lpf2pApply/rocq
+FILE crazyflie/models/lpf2pApply/rocq/cbmc_recheck/attempts/001/Terminal.v
+From Stdlib Require Import List ZArith Lia Reals Lra.
+From Flocq.Core Require Import Core.
+From compcert Require Import Coqlib Integers Floats AST Values Memory Memdata Ctypes Csem Smallstep.
+From PprzTrigRelationSupport Require Import Total.
+From FivePIDSupport Require Import Contract Roundoff.
+From FiveLPSupport Require Import Contract Chain Numerics.
+From FiveLPRecheck Require Import Spec.
+Import ListNotations.
+Local Open Scope Z_scope.
+Theorem pointer_safety:PointerSafety.
+Proof. intros args m[b[p[s[x[ARGS[MEM DOM]]]]]];subst args;eapply Total.total_no_error;eapply lp_call_total;eauto. Qed.
+Lemma small_numerical:forall s x,LPDomain s x->Bounded(s 5%nat)131072->Bounded(s 6%nat)131072->
+ Bounded(raw s x)176128/\Bounded(lp_output s x)71168.
+Proof.
+ intros s x[CO[D1[D2 X]]]B1 B2;destruct(lp_coeff_bounds s CO)as[A1[A2[C0[C1 C2]]]].
+ assert(M1:Bounded(m1 s)126976).
+ { unfold m1;eapply mul_exact_bound;[exact B1|exact A1|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 126976));apply generic_integer;lia]. }
+ assert(T1:Bounded(first s x)131072).
+ { unfold first;eapply sub_exact_bound;[exact X|exact M1|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 131072));apply generic_integer;lia]. }
+ assert(M2:Bounded(m2 s)45056).
+ { unfold m2;eapply mul_exact_bound;[exact B2|exact A2|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 45056));apply generic_integer;lia]. }
+ assert(RAW:Bounded(raw s x)176128).
+ { unfold raw;fold(m1 s);fold(m2 s);fold(first s x);eapply sub_exact_bound;[exact T1|exact M2|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 176128));apply generic_integer;lia]. }
+ assert(Y0:Bounded(y0 s x)22016).
+ { unfold y0;eapply mul_exact_bound;[exact RAW|exact C0|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 22016));apply generic_integer;lia]. }
+ assert(Y1:Bounded(y1 s)32768).
+ { unfold y1;eapply mul_exact_bound;[exact B1|exact C1|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 32768));apply generic_integer;lia]. }
+ assert(Y2:Bounded(y2 s)16384).
+ { unfold y2;eapply mul_exact_bound;[exact B2|exact C2|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 16384));apply generic_integer;lia]. }
+ assert(PART:Bounded(partial s x)54784).
+ { unfold partial;eapply add_exact_bound;[exact Y0|exact Y1|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 54784));apply generic_integer;lia]. }
+ split;[exact RAW|].
+ unfold lp_output;fold(y0 s x);fold(y1 s);fold(y2 s);fold(partial s x);eapply add_exact_bound;[exact PART|exact Y2|lra|lra|change(generic_format radix2(FLT_exp(-149)24)(IZR 71168));apply generic_integer;lia].
+Qed.
+Lemma field_from_memory:forall mf b p s j P,LPMemory mf b p s->(j<7)%nat->P(s j)->Field mf b p j P.
+Proof. intros;exists(s j);split;[eapply lp_load;eauto|assumption]. Qed.
+Theorem all_assertions:forall n,(1<=n<=6)%nat->Assertion n.
+Proof.
+ intros n RANGE b p s x m MEM DOM B1 B2 v mf[t PATH].
+ pose proof(Total.total_result _ _ _ _ _ _(lp_call_total b p s x m MEM DOM)PATH)as[VALUE[OBJECT[FRAME VALID]]].
+ destruct(small_numerical s x DOM B1 B2)as[RAW OUT].
+ destruct n as[|[|[|[|[|[|[|n]]]]]]];try lia.
+ - exists(lp_output s x);split;[exact VALUE|exact(proj1 OUT)].
+ - exists(lp_output s x);split;[exact VALUE|split;[exact(proj1 OUT)|pose proof(proj2 OUT);lra]].
+ - eapply field_from_memory;[exact OBJECT|lia|exact(proj1 RAW)].
+ - eapply field_from_memory;[exact OBJECT|lia|split;[exact(proj1 RAW)|change(Rabs(real32(raw s x))<=262144)%R;pose proof(proj2 RAW);lra]].
+ - eapply field_from_memory;[exact OBJECT|lia|reflexivity].
+ - exact FRAME.
+Qed.
+Lemma wrapper_access:forall m b j,Wrapper44 m b->0<=j<44->Mem.valid_access m Mint8unsigned b j Writable.
+Proof.
+ intros m b j RW J;constructor.
+ - intros z Z;apply RW;cbn[size_chunk]in Z;lia.
+ - cbn[align_chunk];exists j;ring.
+Qed.
+Theorem loop_safety:LoopSafety.
+Proof.
+ intros m b before W B j J;split;[lia|];split;[apply Int64.unsigned_repr;change(0<=j<=18446744073709551615);lia|];split.
+ - eapply Mem.perm_valid_block;apply W;exact J.
+ - split.
+   + eapply Mem.perm_valid_block;apply B;exact J.
+   + split;[eapply Mem.valid_access_implies;[apply wrapper_access;assumption|constructor]|apply wrapper_access;assumption].
+Qed.
+Print Assumptions pointer_safety.
+Print Assumptions all_assertions.
+Print Assumptions loop_safety.
+
+FILE crazyflie/models/lpf2pApply/rocq/cbmc_recheck/attempts/001/Proof.v
+From Stdlib Require Export String.
+From Stdlib Require Import Lia.
+From FiveLPRecheck Require Import Spec.
+From FiveLPRecheckAttempt001 Require Import TrackedChain Terminal.
+Theorem property_000:Spec.property_goal "lpf2pApply.pointer_dereference.1"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_001:Spec.property_goal "lpf2pApply.pointer_dereference.2"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_002:Spec.property_goal "lpf2pApply.pointer_dereference.3"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_003:Spec.property_goal "lpf2pApply.pointer_dereference.4"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_004:Spec.property_goal "lpf2pApply.pointer_dereference.5"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_005:Spec.property_goal "lpf2pApply.pointer_dereference.6"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_006:Spec.property_goal "lpf2pApply.pointer_dereference.7"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_007:Spec.property_goal "lpf2pApply.pointer_dereference.8"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_008:Spec.property_goal "lpf2pApply.pointer_dereference.9"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_009:Spec.property_goal "lpf2pApply.pointer_dereference.10"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_010:Spec.property_goal "lpf2pApply.pointer_dereference.11"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_011:Spec.property_goal "lpf2pApply.pointer_dereference.12"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_012:Spec.property_goal "lpf2pApply.NaN.1"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_013:Spec.property_goal "lpf2pApply.overflow.1"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_014:Spec.property_goal "lpf2pApply.NaN.2"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_015:Spec.property_goal "lpf2pApply.overflow.2"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_016:Spec.property_goal "lpf2pApply.pointer_dereference.13"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_017:Spec.property_goal "lpf2pApply.pointer_dereference.14"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_018:Spec.property_goal "lpf2pApply.pointer_dereference.15"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_019:Spec.property_goal "lpf2pApply.pointer_dereference.16"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_020:Spec.property_goal "lpf2pApply.pointer_dereference.17"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_021:Spec.property_goal "lpf2pApply.pointer_dereference.18"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_022:Spec.property_goal "lpf2pApply.pointer_dereference.19"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_023:Spec.property_goal "lpf2pApply.pointer_dereference.20"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_024:Spec.property_goal "lpf2pApply.pointer_dereference.21"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_025:Spec.property_goal "lpf2pApply.pointer_dereference.22"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_026:Spec.property_goal "lpf2pApply.pointer_dereference.23"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_027:Spec.property_goal "lpf2pApply.pointer_dereference.24"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_028:Spec.property_goal "lpf2pApply.NaN.3"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_029:Spec.property_goal "lpf2pApply.overflow.3"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_030:Spec.property_goal "lpf2pApply.NaN.4"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_031:Spec.property_goal "lpf2pApply.overflow.4"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_032:Spec.property_goal "lpf2pApply.pointer_dereference.25"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_033:Spec.property_goal "lpf2pApply.pointer_dereference.26"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_034:Spec.property_goal "lpf2pApply.pointer_dereference.27"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_035:Spec.property_goal "lpf2pApply.pointer_dereference.28"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_036:Spec.property_goal "lpf2pApply.pointer_dereference.29"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_037:Spec.property_goal "lpf2pApply.pointer_dereference.30"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_038:Spec.property_goal "lpf2pApply.NaN.5"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_039:Spec.property_goal "lpf2pApply.overflow.5"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_040:Spec.property_goal "lpf2pApply.pointer_dereference.31"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_041:Spec.property_goal "lpf2pApply.pointer_dereference.32"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_042:Spec.property_goal "lpf2pApply.pointer_dereference.33"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_043:Spec.property_goal "lpf2pApply.pointer_dereference.34"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_044:Spec.property_goal "lpf2pApply.pointer_dereference.35"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_045:Spec.property_goal "lpf2pApply.pointer_dereference.36"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_046:Spec.property_goal "lpf2pApply.pointer_dereference.37"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_047:Spec.property_goal "lpf2pApply.pointer_dereference.38"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_048:Spec.property_goal "lpf2pApply.pointer_dereference.39"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_049:Spec.property_goal "lpf2pApply.pointer_dereference.40"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_050:Spec.property_goal "lpf2pApply.pointer_dereference.41"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_051:Spec.property_goal "lpf2pApply.pointer_dereference.42"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_052:Spec.property_goal "lpf2pApply.NaN.6"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_053:Spec.property_goal "lpf2pApply.overflow.6"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_054:Spec.property_goal "lpf2pApply.NaN.7"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_055:Spec.property_goal "lpf2pApply.overflow.7"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_056:Spec.property_goal "lpf2pApply.pointer_dereference.43"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_057:Spec.property_goal "lpf2pApply.pointer_dereference.44"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_058:Spec.property_goal "lpf2pApply.pointer_dereference.45"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_059:Spec.property_goal "lpf2pApply.pointer_dereference.46"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_060:Spec.property_goal "lpf2pApply.pointer_dereference.47"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_061:Spec.property_goal "lpf2pApply.pointer_dereference.48"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_062:Spec.property_goal "lpf2pApply.pointer_dereference.49"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_063:Spec.property_goal "lpf2pApply.pointer_dereference.50"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_064:Spec.property_goal "lpf2pApply.pointer_dereference.51"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_065:Spec.property_goal "lpf2pApply.pointer_dereference.52"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_066:Spec.property_goal "lpf2pApply.pointer_dereference.53"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_067:Spec.property_goal "lpf2pApply.pointer_dereference.54"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_068:Spec.property_goal "lpf2pApply.NaN.8"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_069:Spec.property_goal "lpf2pApply.overflow.8"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_070:Spec.property_goal "lpf2pApply.NaN.9"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_071:Spec.property_goal "lpf2pApply.overflow.9"%string.
+Proof. change (Spec.RuntimeSourceControl);exact TrackedChain.runtime_source_control. Qed.
+Theorem property_072:Spec.property_goal "lpf2pApply.pointer_dereference.55"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_073:Spec.property_goal "lpf2pApply.pointer_dereference.56"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_074:Spec.property_goal "lpf2pApply.pointer_dereference.57"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_075:Spec.property_goal "lpf2pApply.pointer_dereference.58"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_076:Spec.property_goal "lpf2pApply.pointer_dereference.59"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_077:Spec.property_goal "lpf2pApply.pointer_dereference.60"%string.
+Proof. change (Spec.PointerSafety);exact Terminal.pointer_safety. Qed.
+Theorem property_078:Spec.property_goal "main.pointer_arithmetic.1"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_079:Spec.property_goal "main.pointer_arithmetic.2"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_080:Spec.property_goal "main.pointer_dereference.1"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_081:Spec.property_goal "main.pointer_dereference.2"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_082:Spec.property_goal "main.array_bounds.1"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_083:Spec.property_goal "main.pointer_arithmetic.3"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_084:Spec.property_goal "main.pointer_arithmetic.4"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_085:Spec.property_goal "main.pointer_dereference.3"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_086:Spec.property_goal "main.pointer_dereference.4"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_087:Spec.property_goal "main.assertion.1"%string.
+Proof. change (Spec.Assertion 1%nat);apply Terminal.all_assertions;lia. Qed.
+Theorem property_088:Spec.property_goal "main.assertion.2"%string.
+Proof. change (Spec.Assertion 2%nat);apply Terminal.all_assertions;lia. Qed.
+Theorem property_089:Spec.property_goal "main.assertion.3"%string.
+Proof. change (Spec.Assertion 3%nat);apply Terminal.all_assertions;lia. Qed.
+Theorem property_090:Spec.property_goal "main.assertion.4"%string.
+Proof. change (Spec.Assertion 4%nat);apply Terminal.all_assertions;lia. Qed.
+Theorem property_091:Spec.property_goal "main.assertion.5"%string.
+Proof. change (Spec.Assertion 5%nat);apply Terminal.all_assertions;lia. Qed.
+Theorem property_092:Spec.property_goal "main.pointer_arithmetic.5"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_093:Spec.property_goal "main.pointer_arithmetic.6"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_094:Spec.property_goal "main.pointer_dereference.5"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_095:Spec.property_goal "main.pointer_dereference.6"%string.
+Proof. change (Spec.LoopSafety);exact Terminal.loop_safety. Qed.
+Theorem property_096:Spec.property_goal "main.array_bounds.2"%string.
+Proof. change (Spec.LoopSafety);exact Ter
+FILE crazyflie/models/lpf2pApply/rocq/support/Contract.v
+From Stdlib Require Import List ZArith Reals.
+From compcert Require Import Integers Floats AST Values Memory Memdata Csem Smallstep.
+From FivePIDSupport Require Import Contract.
+From FiveCrazyflieLPF2P Require Import Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Record LPMemory(m:mem)(b:block)(p:ptrofs)(s:Snapshot):Prop:={
+ lp_offset:0<=base p /\ base p+28<=Ptrofs.max_unsigned;
+ lp_load:forall j,(j<7)%nat->Mem.load Mfloat32 m b(base p+float_offset j)=Some(Vsingle(s j));
+ lp_write:forall j,(j<7)%nat->Mem.valid_access m Mfloat32 b(base p+float_offset j) Writable
+}.
+Definition Coefficients(s:Snapshot):Prop:=
+ (47/50<= -real32(s 0%nat)<=189/200)%R /\
+ (83/250<=real32(s 1%nat)<=167/500)%R /\
+ (3/32<=real32(s 2%nat)<=1/8)%R /\
+ (3/16<=real32(s 3%nat)<=1/4)%R /\
+ (3/32<=real32(s 4%nat)<=1/8)%R /\
+ (forall j,(j<5)%nat->finite32(s j)).
+Definition LPDomain(s:Snapshot)(sample:float32):Prop:=
+ Coefficients s /\ Bounded(s 5%nat)262144 /\ Bounded(s 6%nat)262144 /\Bounded sample 4096.
+Definition LPPrecondition(args:list val)(m:mem):Prop:=
+ exists b p s x,args=[Vptr b p;Vsingle x]/\LPMemory m b p s/\LPDomain s x.
+Definition raw(s:Snapshot)(x:float32):float32:=
+ Float32.sub(Float32.sub x(Float32.mul(s 5%nat)(s 0%nat)))(Float32.mul(s 6%nat)(s 1%nat)).
+Definition lp_output(s:Snapshot)(x:float32):float32:=
+ Float32.add(Float32.add(Float32.mul(raw s x)(s 2%nat))(Float32.mul(s 5%nat)(s 3%nat)))(Float32.mul(s 6%nat)(s 4%nat)).
+Definition lp_updated(s:Snapshot)(x:float32)(j:nat):float32:=match j with 5%nat=>raw s x|6%nat=>s 5%nat|_=>s j end.
+Definition lp_dirty:list Z:=[20;24].
+Definition LPReturns(args:list val)(m:mem)(v:val)(mf:mem):Prop:=
+ exists t,star Csem.step FiveCrazyflieLPF2P.Execution.ge(FiveCrazyflieLPF2P.Execution.entry args m)t(Returnstate v Kstop mf).
+Definition LPCallSummary:Prop:=forall b p s x m,
+ LPMemory m b p s->LPDomain s x->exists mf,
+ LPReturns[Vptr b p;Vsingle x]m(Vsingle(lp_output s x))mf/\LPMemory mf b p(lp_updated s x)/\Frame m mf b p lp_dirty.
+Definition LPEveryCallSummary:Prop:=forall b p s x m,
+ LPMemory m b p s->LPDomain s x->forall v mf,
+ LPReturns[Vptr b p;Vsingle x]m v mf->v=Vsingle(lp_output s x)/\LPMemory mf b p(lp_updated s x)/\Frame m mf b p lp_dirty.
+
+FILE crazyflie/models/lpf2pApply/rocq/no_error/attempts/001/Proof.v
+From Stdlib Require Import List.
+From compcert Require Import Integers Values Memory Csem Smallstep.
+From PprzTrigRelationSupport Require Import Total.
+From FivePIDSupport Require Import Chain.
+From FiveLPSupport Require Import Contract Chain.
+From FiveCrazyflieLPF2P Require Import Execution.
+From FiveLPSafety Require Import Spec.
+From FiveCrazyflieLPF2P.proof Require Import Obligations.
+Import ListNotations.
+Theorem no_error_proved:FiveLPSafety.Spec.NoError.
+Proof. intros args m[b[p[s[x[ARGS[MEM DOM]]]]]];subst args;eapply Total.total_no_error;eapply lp_call_total;eauto. Qed.
+Theorem normal_call_summary_proved:FiveLPSafety.Spec.NormalCallSummary.
+Proof.
+ intros b p s x m MEM DOM.
+ destruct(FivePIDSupport.Chain.total_return_exists _ _ _ (lp_call_total b p s x m MEM DOM))as[v[mf[t[PATH[VALUE[OBJECT[FRAME VALID]]]]]]].
+ subst v;exists mf;split;[exists t;exact PATH|split;assumption].
+Qed.
+Theorem all_returns_proved:FiveLPSafety.Spec.AllReturns.
+Proof.
+ intros b p s x m MEM DOM v mf[t PATH].
+ pose proof(Total.total_result _ _ _ _ _ _ (lp_call_total b p s x m MEM DOM) PATH)as[VALUE[OBJECT[FRAME VALID]]];exact(conj VALUE(conj OBJECT FRAME)).
+Qed.
+Local Transparent FiveCrazyflieLPF2P.Execution.ge.
+Theorem generated_no_error_proved:FiveCrazyflieLPF2P.proof.Obligations.no_error_goal LPPrecondition.
+Proof. exact no_error_proved. Qed.
+Print Assumptions no_error_proved.
+Print Assumptions normal_call_summary_proved.
+Print Assumptions all_returns_proved.
+Print Assumptions generated_no_error_proved.
+
+Print FiveLPSupport.Contract.LPReturns.
+Print FiveLPSafety.Spec.NoError.
+Print FiveCrazyflieLPF2P.Execution.entry.
+Eval cbv [FiveCrazyflieLPF2P.Source.f_lpf2pApply Csyntax.fn_params] in (Csyntax.fn_params FiveCrazyflieLPF2P.Source.f_lpf2pApply).
+
+FILE crazyflie/models/lpf2pApply/rocq/termination/attempts/001/Proof.v
+From Stdlib Require Import List Bool Arith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FiveCrazyflieLPF2P Require Import Source Execution.
+From FivePIDTerminationSupport Require Import TargetTermination.
+From FiveLPTermination Require Import Spec.
+From FiveCrazyflieLPF2P.proof Require Import Obligations.
+Import ListNotations.
+Local Open Scope nat_scope.
+Module T := TargetTermination.
+Definition ge := FiveCrazyflieLPF2P.Execution.ge.
+Definition ast_prog:AST.program Csyntax.fundef type :=
+ {| AST.prog_defs:=FiveCrazyflieLPF2P.Source.global_definitions;
+    AST.prog_public:=FiveCrazyflieLPF2P.Source.public_idents;AST.prog_main:=FiveCrazyflieLPF2P.Source._main |}.
+Lemma source_ast:program_of_program FiveCrazyflieLPF2P.Source.prog=ast_prog.
+Proof.
+ unfold FiveCrazyflieLPF2P.Source.prog,Csyntaxdefs.mkprogram,program_of_program.
+ destruct(Csyntaxdefs.build_composite_env' FiveCrazyflieLPF2P.Source.composites I);reflexivity.
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,FiveCrazyflieLPF2P.Execution.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Global Opaque ge FiveCrazyflieLPF2P.Execution.ge.
+
+Definition symbol_block(id:ident):block :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>b|None=>1%positive end.
+Definition block_cost(b:block):nat :=
+ if Pos.eqb b(symbol_block FiveCrazyflieLPF2P.Source._lpf2pApply) then 5000 else
+ if Pos.eqb b(symbol_block FiveCrazyflieLPF2P.Source.___FLOAT_BITS) then 100 else 10.
+Definition symbol_cost(id:ident):nat :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>block_cost b|None=>0 end.
+Lemma symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b ->
+ symbol_cost id=block_cost b.
+Proof.
+ intros id b FIND;unfold symbol_cost;rewrite ge_base in FIND;rewrite FIND;reflexivity.
+Qed.
+Definition allowed(fd:Csyntax.fundef):Prop :=
+ exists id,In(id,Gfun fd)FiveCrazyflieLPF2P.Source.global_definitions.
+Definition no_function_declarations(vars:list(ident*type)):Prop :=
+ forall id ps ret cc,~In(id,Tfunction ps ret cc)vars.
+Lemma env_set_no_functions:forall e id b ty,
+ T.env_no_functions e ->
+ (forall ps ret cc,ty<>Tfunction ps ret cc) ->
+ T.env_no_functions(PTree.set id(b,ty)e).
+Proof.
+ intros e id b ty EN NT;unfold T.env_no_functions;intros id' b' ps ret cc.
+ rewrite PTree.gsspec;destruct(peq id' id);subst.
+ - intro EQ;inversion EQ;subst;eapply NT;reflexivity.
+ - apply EN.
+Qed.
+Lemma allocation_no_functions:forall e m vars e' m',
+ alloc_variables ge e m vars e' m' ->
+ no_function_declarations vars -> T.env_no_functions e -> T.env_no_functions e'.
+Proof.
+ intros e m vars e' m' AL;induction AL;intros NF EN;auto.
+ apply IHAL.
+ - intros id' ps ret cc IN;apply(NF id' ps ret cc);right;exact IN.
+ - apply env_set_no_functions;auto.
+   intros ps ret cc EQ;subst ty;apply(NF id ps ret cc);left;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Proof. intros v fd FIND;rewrite ge_base in FIND;exact(Genv.find_funct_inversion ast_prog v FIND). Qed.
+Fixpoint internal_functions(defs:list(ident*globdef Csyntax.fundef type)):list function :=
+ match defs with []=>[] |(_,Gfun(Internal f))::rest=>f::internal_functions rest | _::rest=>internal_functions rest end.
+Lemma internal_functions_in:forall defs id f,
+ In(id,Gfun(Internal f))defs -> In f(internal_functions defs).
+Proof.
+ induction defs as [|[id0 gd]rest IH];simpl;intros id f IN;[contradiction|].
+ destruct IN as [EQ|IN].
+ - inversion EQ;subst;simpl;auto.
+ - destruct gd as [fd|gv];[destruct fd|];simpl;eauto.
+Qed.
+Lemma internal_cases:forall f,allowed(Internal f) ->
+ In f[FiveCrazyflieLPF2P.Source.f___FLOAT_BITS;FiveCrazyflieLPF2P.Source.f_lpf2pApply].
+Proof. intros f[id IN];exact(internal_functions_in _ _ _ IN). Qed.
+Ltac cases_function :=
+ intros f AL;destruct(internal_cases f AL)as[EQ|[EQ|BAD]];try contradiction;subst f.
+Lemma internal_body:forall f,allowed(Internal f) -> T.core_stmt(fn_body f).
+Proof.
+ cases_function;cbn[fn_body FiveCrazyflieLPF2P.Source.f___FLOAT_BITS FiveCrazyflieLPF2P.Source.f_lpf2pApply T.core_stmt T.core_expr T.core_exprlist];
+ repeat split;try exact I;repeat constructor.
+Qed.
+Lemma internal_no_function_declarations:forall f,allowed(Internal f) ->
+ no_function_declarations(fn_params f++fn_vars f).
+Proof.
+ cases_function;unfold no_function_declarations;intros id ps ret cc;
+ cbn[fn_params fn_vars FiveCrazyflieLPF2P.Source.f___FLOAT_BITS FiveCrazyflieLPF2P.Source.f_lpf2pApply List.app In];
+ intros BAD;repeat destruct BAD as[BAD|BAD];try contradiction;discriminate BAD.
+Qed.
+Lemma internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> T.env_no_functions e.
+Proof.
+ intros f AL m e m' A;apply(allocation_no_functions _ _ _ _ _ A).
+ - apply internal_no_function_declarations;exact AL.
+ - intros id b ps ret cc;rewrite PTree.gempty;discriminate.
+Qed.
+Definition checked_budgets:bool :=
+ forallb(fun pair=>match snd pair with
+ | Gfun fd=>Nat.ltb(T.activation_rank block_cost symbol_cost fd+2)(1+block_cost(fst pair))
+ | Gvar _=>true end)(PTree.elements(Genv.genv_defs(Genv.globalenv ast_prog))).
+Lemma budgets_checked:checked_budgets=true.
+Proof. vm_compute;reflexivity. Qed.
+Local Opaque ast_prog block_cost symbol_cost.
+Lemma call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ T.activation_rank block_cost symbol_cost fd+2<1+T.pointer_cost block_cost v.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND;destruct v;cbn[Genv.find_funct]in FIND;try discriminate.
+ destruct(Ptrofs.eq_dec i Ptrofs.zero);try discriminate.
+ apply Genv.find_funct_ptr_iff in FIND.
+ pose proof(budgets_checked)as CHECK;unfold checked_budgets in CHECK.
+ apply forallb_forall with(x:=(b,Gfun fd))in CHECK.
+ - apply Nat.ltb_lt in CHECK;exact CHECK.
+ - unfold Genv.find_def in FIND.
+   exact(@PTree.elements_correct _ (Genv.genv_defs(Genv.globalenv ast_prog)) b (Gfun fd) FIND).
+Qed.
+Theorem source_entry:forall args m,
+ T.source_state block_cost symbol_cost allowed(FiveCrazyflieLPF2P.Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists FiveCrazyflieLPF2P.Source._lpf2pApply;cbn[FiveCrazyflieLPF2P.Source.global_definitions In].
+ repeat first[left;reflexivity|right].
+Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(FiveCrazyflieLPF2P.Execution.entry args m).
+Proof.
+ intros;apply(T.all_successors_accessible ge block_cost symbol_cost symbol_cost_binding allowed allowed_call internal_body internal_env call_budget).
+ apply source_entry.
+Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions internal_body.
+Print Assumptions budgets_checked.
+
+Theorem termination_proved : FiveLPTermination.Spec.Termination.
+Proof. exact all_successor_termination. Qed.
+Print Assumptions termination_proved.
+
+Theorem generated_termination_proved:forall pre,FiveCrazyflieLPF2P.proof.Obligations.termination_goal pre.
+Proof. intros pre args m PRE;exact(termination_proved args m). Qed.
+Print Assumptions generated_termination_proved.
+Print FiveLPTermination.Spec.Termination.
+

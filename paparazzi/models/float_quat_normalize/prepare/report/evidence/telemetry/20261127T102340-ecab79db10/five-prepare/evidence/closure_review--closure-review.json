@@ -1,0 +1,102 @@
+{
+  "schema": "five-prepare-peer-review/1",
+  "status": "passed_for_read_only_prepare_review",
+  "entry": "float_quat_normalize",
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "scope": "Dependency/linkage/binding review only; no compilation, CBMC, model export or proof",
+  "source_files": [
+    {
+      "path": "/home/yangfp/five/_build/paparazzi/upstream/sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b"
+    },
+    {
+      "path": "/home/yangfp/five/_build/paparazzi/upstream/sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0"
+    },
+    {
+      "path": "/home/yangfp/five/paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+    },
+    {
+      "path": "/home/yangfp/.opam/five/lib/compcert/include/float.h",
+      "sha256": "05753fdb9a5dea118763427e08e893a83b02baac658c890b9ab063dcf603e793"
+    },
+    {
+      "path": "/home/yangfp/.opam/five/lib/coq/user-contrib/compcert/common/Builtins0.v",
+      "sha256": "2aa57275f929fbd5c9e540b4cf72ee8c693abb959ba65a9142d7277d44df4e00"
+    },
+    {
+      "path": "/home/yangfp/.opam/five/lib/coq/user-contrib/compcert/common/Memdata.v",
+      "sha256": "138921b4cea350422b2cc34be3d32d79b646f4793b8b3b0f16ccfa184870962b"
+    }
+  ],
+  "closure": [
+    {
+      "name": "FloatQuat",
+      "kind": "type",
+      "source": "sw/airborne/math/pprz_algebra_float.h",
+      "lines": [
+        63,
+        68
+      ]
+    },
+    {
+      "name": "SQUARE",
+      "kind": "macro",
+      "source": "sw/airborne/math/pprz_algebra.h",
+      "lines": [
+        48,
+        48
+      ]
+    },
+    {
+      "name": "float_quat_norm",
+      "kind": "callee",
+      "source": "sw/airborne/math/pprz_algebra_float.h",
+      "lines": [
+        378,
+        381
+      ]
+    },
+    {
+      "name": "float_quat_normalize",
+      "kind": "entry",
+      "source": "sw/airborne/math/pprz_algebra_float.h",
+      "lines": [
+        383,
+        392
+      ]
+    },
+    {
+      "name": "FLT_MIN",
+      "kind": "target float.h macro"
+    },
+    {
+      "name": "sqrtf -> five_sqrtf",
+      "kind": "explicit selected software C binding",
+      "software_sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+    }
+  ],
+  "builtin_finding": {
+    "standard_float_sqrtf_builtin": false,
+    "evidence": "CompCert common/Builtins0.v:394-427 lists only double __builtin_fsqrt/__builtin_sqrt; :433-434 uses Xfloat->Xfloat; :472 uses Float.sqrt. lib/Floats.v Float32.sqrt exists but is not registered by those tables."
+  },
+  "union_finding": {
+    "target_compatible_by_source_inspection": true,
+    "evidence": "common/Memdata.v:426/430 encode Mint32 and Mfloat32 as four bytes; :446/448 decode them as Int32 or Float32 bit representations. The selected software uses union members rather than numerical casts."
+  },
+  "linkage_review": {
+    "accepted_for_prepare": true,
+    "planned_change": "Remove static inline only from the public entry declaration; retain FloatQuat, SQUARE, norm helper and all entry statements verbatim.",
+    "entry_body_sha256": "b41952dcc04334d4cb5d98e4ca662a8596f39b4164bdce599993bdf2c7af4bd3",
+    "preserve": "No reassociation, reciprocal rewrite, clipping, changed qnorm threshold or domain restriction.",
+    "entry_body_hash_scope": "Original upstream bytes, lines 384-392 inclusive, with original line endings"
+  },
+  "limits": [
+    "No theorem proves this extracted closure equivalent to the complete firmware translation unit.",
+    "No sqrt software IEEE accuracy or original native libm equivalence is proved by this review.",
+    "The selected NaN payload/sign policy, errno and floating exception effects must not be relabeled as the unrecovered original firmware libm.",
+    "The union byte interpretation depends on the explicitly selected 32-bit float and integer representation/target memory semantics.",
+    "Invalid pointers, NaN, infinity and all input bit patterns must remain in the prepared model; later proof preconditions are separate."
+  ]
+}

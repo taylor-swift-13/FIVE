@@ -1,0 +1,53 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_derivative_lagrange/rocq/report/evidence/development/039/FiveQuatLagrangeProof/Body.v", line 76, characters 9-13:
+Error:
+In environment
+original : mem
+e : env
+so, sr, sq, ob : block
+op : ptrofs
+rb : block
+rp : ptrofs
+qb : block
+qp : ptrofs
+m : mem
+ready : list ident
+Q : val -> mem -> Prop
+k : cont
+L : Live original e so sr sq ob op rb rp qb qp m ready
+FR : Frame original m
+IN : In QS._K_LAGRANGE ready
+END :
+  forall mf : mem,
+  Live original e so sr sq ob op rb rp qb qp mf (QS._c :: ready) ->
+  Frame original mf ->
+  total QE.ge Q (State QS.f_float_quat_derivative_lagrange Sskip k e mf)
+kb : block
+kval : float32
+KLOOK : e ! QS._K_LAGRANGE = Some (kb, tfloat)
+KLOAD : Mem.load Mfloat32 m kb 0 = Some (Vsingle kval)
+cb : block
+CLOOK : e ! QS._c = Some (cb, tfloat)
+res : float32
+CALL :
+  forall (Q : val -> mem -> Prop) (base : cont),
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Norm.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Norm.QE.ge Q
+    (Callstate (Internal Norm.QS.f_float_quat_norm) [Vptr qb qp] base m)
+The term "CALL" has type
+ "forall (Q : val -> mem -> Prop) (base : cont),
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Norm.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Norm.QE.ge Q
+    (Callstate (Internal Norm.QS.f_float_quat_norm) [Vptr qb qp] base m)"
+while it is expected to have type
+ "forall base : cont,
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Pending.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Pending.QE.ge Q
+    (Callstate (Internal QS.f_float_quat_norm) [Vptr qb qp] base m)"
+(cannot unify "cont" and "val -> mem -> Prop").
+

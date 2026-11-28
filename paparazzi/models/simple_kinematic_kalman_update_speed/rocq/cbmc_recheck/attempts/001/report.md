@@ -1,0 +1,7 @@
+# Attempt 001 — prerequisite-limited
+
+Requested cbmc_recheck remains pending. The current exact input hashes and goal types (or missing original CBMC proposition types) are bound in inputs.json and evidence/goal-validation.json. No proved/refuted theorem or successful GoalBinding certificate is claimed. The two symbolic Csem statement definitions were independently kernel-checked in the authoring run; that is declaration evidence only.
+
+The original VLA inverse is a real native/CBMC body but only EF_external in the current generated CompCert program. Its sole reachable n=3 admits an exportable fixed-size candidate; original VLA allocation/lifetime/access/frame correspondence has not been proved. Actual fabsf is another EF_external with no exact case-bound environment/adapter proof. The original all-551 CBMC ledger remains 549 SUCCESS, 2 numerical FAILURE under its unchanged concrete caller and unwind 8. Their genuine native/CBMC traces do not become Rocq refutations. No closed-transitions callback-None result is called a C error. No functional relation, admitted proof or new axiom is introduced.
+
+Actual runtime GPT-6.1 Sol / ultra is retained in evidence/runtime-metadata.json. Each attempt has its own prework live token/time boundary; raw GNU time and 10ms sampled tool-tree RSS are in [run receipt](../../../../../../../runs/20261126T160850-b8838db62e/five-verify/run.json). Token/cache/reasoning subsets and unknown values use actual receipts; this attempt is a subset of the shared verification phase.

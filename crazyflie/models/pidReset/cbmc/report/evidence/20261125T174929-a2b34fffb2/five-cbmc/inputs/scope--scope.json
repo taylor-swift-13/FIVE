@@ -1,0 +1,23 @@
+{
+  "entry": "pidReset",
+  "harness": "cbmc/harness.c",
+  "input_domain": "Arbitrary112 initialized bytes of Packet (96-byte writable aligned PidObject at8); arbitrary32 actual bits via memcpy. No arithmetic/finite assumption. Bytes not subsequently read as bool need no fabricated flag assumption.",
+  "fields": "23float slots0..22, bool92, padding93..95. Reset writes slots1,2,3,4 only.",
+  "byte_observation": "little-endian binary32 via16-byte memcpy/Mint32 words; outside packet absolute12..27 unchanged; delay packet92..99 unchanged.",
+  "bounds": {
+    "calls": 1,
+    "unwind": 128,
+    "initialization_loop": 112,
+    "frame_loop": 112,
+    "history_loop": 8
+  },
+  "preprocessor_arguments": [
+    "-D__CPROVER"
+  ],
+  "assertions": [
+    "four exact field words",
+    "byte frame",
+    "filter delay preservation"
+  ],
+  "verification_method": "traditional-bounded-model-checking"
+}

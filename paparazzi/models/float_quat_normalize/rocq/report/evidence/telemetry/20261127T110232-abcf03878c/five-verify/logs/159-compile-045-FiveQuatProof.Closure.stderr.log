@@ -1,0 +1,31 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_normalize/rocq/report/evidence/development/045/FiveQuatProof/Closure.v", line 34, characters 7-22:
+Error:
+In environment
+vf : val
+fd : fundef
+tyargs : list type
+tyres : type
+cc : calling_convention
+H : Genv.find_funct ge vf = Some fd
+H0 :
+  classify_fun
+    (typeof
+       (Evalof (Evar QS._five_sqrtf (Tfunction [tfloat] tfloat cc_default))
+          (Tfunction [tfloat] tfloat cc_default))) =
+  fun_case_f tyargs tyres cc
+H1 : type_of_fundef fd = Tfunction tyargs tyres cc
+Unable to unify
+ "forall (vf0 : val) (fd0 : fundef) (tyargs0 : list type) 
+    (tyres0 : type) (cc0 : calling_convention),
+  Genv.find_funct ge vf0 = Some fd0 ->
+  classify_fun (Tfunction ?tyargs tfloat cc_default) =
+  fun_case_f tyargs0 tyres0 cc0 ->
+  type_of_fundef fd0 = Tfunction tyargs0 tyres0 cc0 ->
+  allowed fd0 /\ budget tfloat fd0"
+with
+ "match fd with
+  | Internal f =>
+      In f [QS.f_five_sqrtf; QS.f_float_quat_norm; QS.f_float_quat_normalize]
+  | External ef _ _ _ => executable_builtin ef = true
+  end".
+

@@ -1,0 +1,112 @@
+{
+  "schema": "five-source-bindings/1",
+  "entry": "pidUpdate",
+  "entry_signature": "float pidUpdate(PidObject *pid, const float measured, const bool isYawAngle)",
+  "original_source": {
+    "repository": "https://github.com/bitcraze/crazyflie-firmware",
+    "commit": "d794c5ca081d19aa1e1bbcb6fd4a3711784fb8b1",
+    "path": "src/utils/src/pid.c",
+    "snapshot": "prepare/report/evidence/upstream/src/utils/src/pid.c",
+    "sha256": "a3d6ec109253f3ceb28267ad5b4c92561341136dd931b1d117251acbac7d4d95"
+  },
+  "prepared_source": {
+    "path": "prepare/source/pidUpdate.c",
+    "sha256": "9e535e6fbdfef924a2d1cbb9794d31ac37b4e24c8a877c1600d4ac5f82b662bf"
+  },
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even"
+  },
+  "c_dialect": "C11 accepted subset",
+  "preprocessor_arguments": [
+    "-I/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source"
+  ],
+  "frontend_options": [],
+  "configuration": {
+    "CONFIG_CONTROLLER_PID_FILTER_ALL": 0
+  },
+  "dependencies": [
+    {
+      "path": "prepare/source/LICENSE.txt",
+      "sha256": "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+    },
+    {
+      "path": "prepare/source/MUSL-COPYRIGHT",
+      "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+    },
+    {
+      "path": "prepare/source/autoconf.h",
+      "sha256": "72389b75d90ef335e30445a3aa8764204927ad0ceececed5f319b4e6f7bcf545"
+    },
+    {
+      "path": "prepare/source/filter.h",
+      "sha256": "ff3084bc3975d20ab3917ba6c42c04485ea036e3c096f5e6f68718162806d57d"
+    },
+    {
+      "path": "prepare/source/math.h",
+      "sha256": "d520ea5c31f47f1400c2e231b12d6911b61d1ec3a0b4d1ce4a520edf16eb6dd0"
+    },
+    {
+      "path": "prepare/source/num.h",
+      "sha256": "4c12593c6a907ea05a2a7961b5dbb0c0332404977993fdb5db2c12f5b84fa880"
+    },
+    {
+      "path": "prepare/source/pid.h",
+      "sha256": "ffce1913a7fcb3f31e5bde313946ff3aea92a4c205b0a19238ae9231c716e087"
+    }
+  ],
+  "external_call_bindings": [
+    {
+      "original": "fminf/fmaxf and C99 classification macros from original firmware libm/toolchain (not recovered)",
+      "actual": "musl v1.2.5 concrete C fminf/fmaxf + exact dependency-closure macros/helpers",
+      "provenance": {
+        "repository": "https://git.musl-libc.org/cgit/musl",
+        "mirror": "https://github.com/ifduyue/musl",
+        "tag": "v1.2.5",
+        "commit": "0784374d561435f7c787a555aeab8ede699ed298"
+      },
+      "implementation_verified": false,
+      "correspondence": "Original firmware newlib/musl equivalence not claimed; results apply to explicitly bound prepared C."
+    }
+  ],
+  "redirections": [
+    "fminf/fmaxf are defined by unchanged real musl C implementations in the same translation unit; their function bodies are not replaced by comparison-only clamps."
+  ],
+  "external_environment": [],
+  "call_closure": {
+    "entry": "pidUpdate",
+    "function_definitions": [
+      "pidUpdate",
+      "lpf2pApply",
+      "constrain",
+      "fminf",
+      "fmaxf",
+      "__FLOAT_BITS",
+      "__DOUBLE_BITS"
+    ],
+    "retained_runtime_branches": [
+      "yaw wrapping",
+      "D filtering",
+      "NaN derivative repair",
+      "integral/output limits"
+    ],
+    "unreachable_declarations": [
+      "__fpclassifyl",
+      "__signbitl (sizeof(float) branches select __FLOAT_BITS)"
+    ],
+    "removed": "All unrelated PID/filter/num functions and declarations; original snapshots retained outside compile input."
+  },
+  "correspondence_obligations": [
+    "Extraction respects selected source-level dependency closure; no formal equivalence to full firmware translation unit is claimed.",
+    "Actual libm binding is musl, not the unrecovered original ARM/newlib environment.",
+    "No theorem establishes GCC, STM32/ARM or native hardware equivalence."
+  ]
+}

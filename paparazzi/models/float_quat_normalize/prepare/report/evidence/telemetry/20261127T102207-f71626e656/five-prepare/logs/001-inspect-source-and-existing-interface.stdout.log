@@ -1,0 +1,678 @@
+CASE_EXISTS False
+UPSTREAM_HEAD abfee3dd56eeab12c528635504a429db3daf409a
+FILE sw/airborne/math/pprz_algebra_float.h SHA256 1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b
+1: /*
+2:  * Copyright (C) 2008-2014 The Paparazzi Team
+3:  *
+4:  * This file is part of paparazzi.
+5:  *
+6:  * paparazzi is free software; you can redistribute it and/or modify
+7:  * it under the terms of the GNU General Public License as published by
+8:  * the Free Software Foundation; either version 2, or (at your option)
+9:  * any later version.
+10:  *
+11:  * paparazzi is distributed in the hope that it will be useful,
+12:  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+13:  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+14:  * GNU General Public License for more details.
+15:  *
+16:  * You should have received a copy of the GNU General Public License
+17:  * along with paparazzi; see the file COPYING.  If not, see
+18:  * <http://www.gnu.org/licenses/>.
+19:  */
+20: 
+21: /**
+22:  * @file pprz_algebra_float.h
+23:  * @brief Paparazzi floating point algebra.
+24:  *
+25:  * @addtogroup math_algebra
+26:  * @{
+27:  * @defgroup math_algebra_float Float Algebra
+28:  * @{
+29:  */
+30: 
+31: #ifndef PPRZ_ALGEBRA_FLOAT_H
+32: #define PPRZ_ALGEBRA_FLOAT_H
+33: 
+34: #ifdef __cplusplus
+35: extern "C" {
+36: #endif
+37: 
+38: #include "pprz_algebra.h"
+39: #include "message_pragmas.h"
+40: 
+41: #include <math.h>
+42: #include <float.h> // for FLT_MIN
+43: 
+44: /* this seems to be missing for some arch */
+45: #ifndef M_SQRT2
+46: #define M_SQRT2         1.41421356237309504880
+47: #endif
+48: 
+49: struct FloatVect2 {
+50:   float x;
+51:   float y;
+52: };
+53: 
+54: struct FloatVect3 {
+55:   float x;
+56:   float y;
+57:   float z;
+58: };
+59: 
+60: /**
+61:  * @brief Roation quaternion
+62:  */
+63: struct FloatQuat {
+64:   float qi;
+65:   float qx;
+66:   float qy;
+67:   float qz;
+68: };
+69: 
+70: struct FloatMat33 {
+71:   float m[3 * 3];
+72: };
+73: 
+74: /**
+75:  * @brief rotation matrix
+76:  */
+77: struct FloatRMat {
+78:   float m[3 * 3];
+79: };
+80: 
+81: /**
+82:  * @brief euler angles
+83:  * @details Units: radians */
+84: struct FloatEulers {
+85:   float phi; ///< in radians
+86:   float theta; ///< in radians
+87:   float psi; ///< in radians
+88: };
+89: 
+90: /**
+91:  * @brief angular rates
+92:  * @details Units: rad/s */
+93: struct FloatRates {
+94:   float p; ///< in rad/s
+95:   float q; ///< in rad/s
+96:   float r; ///< in rad/s
+97: };
+98: 
+99: #define FLOAT_ANGLE_NORMALIZE(_a) {             \
+100:     while (_a >  M_PI) _a -= (2.*M_PI);             \
+101:     while (_a < -M_PI) _a += (2.*M_PI);             \
+102:   }
+103: 
+104: /*
+105:  * Returns the real part of the log of v in base of n
+106:  */
+107: static inline float float_log_n(const float v, const float n)
+108: {
+109:   if (fabsf(v) < 1e-4) { // avoid inf
+110:     return - 1.0E+30;
+111:   }
+112:   if (fabsf(n) < 1e-4) { // avoid nan
+113:     return 0;
+114:   }
+115:   return logf(fabsf(v)) / logf(n);
+116: }
+117: 
+118: //
+119: //
+120: // Vector algebra
+121: //
+122: //
+123: 
+124: 
+125: /*
+126:  * Dimension 2 Vectors
+127:  */
+128: 
+129: #define FLOAT_VECT2_ZERO(_v) VECT2_ASSIGN(_v, 0., 0.)
+130: 
+131: /* macros also usable if _v is not a FloatVect2, but a different struct with x,y members */
+132: #define FLOAT_VECT2_NORM(_v) sqrtf(VECT2_NORM2(_v))
+133: 
+134: static inline float float_vect2_norm2(const struct FloatVect2 *v)
+135: {
+136:   return v->x * v->x + v->y * v->y;
+137: }
+138: 
+139: static inline float float_vect2_norm(const struct FloatVect2 *v)
+140: {
+141:   return sqrtf(float_vect2_norm2(v));
+142: }
+143: 
+144: /** normalize 2D vector in place */
+145: static inline void float_vect2_normalize(struct FloatVect2 *v)
+330:  * - phi range: -pi < phi <= pi
+331:  * @param[out] rm pointer to rotation matrix
+332:  * @param[in]  e pointer to Euler angles
+333:  */
+334: extern void float_rmat_of_eulers_321(struct FloatRMat *rm, const struct FloatEulers *e);
+335: extern void float_rmat_of_eulers_312(struct FloatRMat *rm, const struct FloatEulers *e);
+336: #define float_rmat_of_eulers float_rmat_of_eulers_321
+337: 
+338: extern void float_rmat_of_quat(struct FloatRMat *rm, const struct FloatQuat *q);
+339: /** in place first order integration of a rotation matrix */
+340: extern void float_rmat_integrate_fi(struct FloatRMat *rm, const struct FloatRates *omega, const float dt);
+341: extern float float_rmat_reorthogonalize(struct FloatRMat *rm);
+342: 
+343: /* defines for backwards compatibility */
+344: #define FLOAT_RMAT_INV(_m_b2a, _m_a2b) WARNING("FLOAT_RMAT_INV macro is deprecated, use the lower case function instead") float_rmat_inv(&(_m_b2a), &(_m_a2b))
+345: #define FLOAT_RMAT_NORM(_m) WARNING("FLOAT_RMAT_NORM macro is deprecated, use the lower case function instead") float_rmat_norm(&(_m))
+346: #define FLOAT_RMAT_COMP(_m_a2c, _m_a2b, _m_b2c) WARNING("FLOAT_RMAT_COMP macro is deprecated, use the lower case function instead") float_rmat_comp(&(_m_a2c), &(_m_a2b), &(_m_b2c))
+347: #define FLOAT_RMAT_COMP_INV(_m_a2b, _m_a2c, _m_b2c) WARNING("FLOAT_RMAT_COMP_INV macro is deprecated, use the lower case function instead") float_rmat_comp_inv(&(_m_a2b), &(_m_a2c), &(_m_b2c))
+348: #define FLOAT_RMAT_VMULT(_vb, _m_a2b, _va) WARNING("FLOAT_RMAT_VMULT macro is deprecated, use the lower case function instead") float_rmat_vmult(&(_vb), &(_m_a2b), &(_va))
+349: #define FLOAT_RMAT_TRANSP_VMULT(_vb, _m_b2a, _va) WARNING("FLOAT_RMAT_TRANSP_VMULT macro is deprecated, use the lower case function instead") float_rmat_transp_vmult(&(_vb), &(_m_b2a), &(_va))
+350: #define FLOAT_RMAT_RATEMULT(_rb, _m_a2b, _ra) WARNING("FLOAT_RMAT_RATEMULT macro is deprecated, use the lower case function instead") float_rmat_ratemult(&(_rb), &(_m_a2b), &(_ra))
+351: #define FLOAT_RMAT_TRANSP_RATEMULT(_rb, _m_b2a, _ra) WARNING("FLOAT_RMAT_TRANSP_RATEMULT macro is deprecated, use the lower case function instead") float_rmat_ratemult(&(_rb), &(_m_b2a), &(_ra))
+352: #define FLOAT_RMAT_OF_AXIS_ANGLE(_rm, _uv, _an) WARNING("FLOAT_RMAT_OF_AXIS_ANGLE macro is deprecated, use the lower case function instead") float_rmat_of_axis_angle(&(_rm), &(_uv), _an)
+353: #define FLOAT_RMAT_OF_EULERS(_rm, _e)     WARNING("FLOAT_RMAT_OF_EULERS macro is deprecated, use the lower case function instead") float_rmat_of_eulers_321(&(_rm), &(_e))
+354: #define FLOAT_RMAT_OF_EULERS_321(_rm, _e) WARNING("FLOAT_RMAT_OF_EULERS_321 macro is deprecated, use the lower case function instead") float_rmat_of_eulers_321(&(_rm), &(_e))
+355: #define FLOAT_RMAT_OF_EULERS_312(_rm, _e) WARNING("FLOAT_RMAT_OF_EULERS_312 macro is deprecated, use the lower case function instead") float_rmat_of_eulers_312(&(_rm), &(_e))
+356: #define FLOAT_RMAT_OF_QUAT(_rm, _q)       WARNING("FLOAT_RMAT_OF_QUAT macro is deprecated, use the lower case function instead") float_rmat_of_quat(&(_rm), &(_q))
+357: #define FLOAT_RMAT_INTEGRATE_FI(_rm, _omega, _dt) WARNING("FLOAT_RMAT_INTEGRATE_FI macro is deprecated, use the lower case function instead") float_rmat_integrate_fi(&(_rm), &(_omega), &(_dt))
+358: 
+359: 
+360: 
+361: //
+362: //
+363: // Quaternion algebras
+364: //
+365: //
+366: 
+367: /** initialises a quaternion to identity */
+368: static inline void float_quat_identity(struct FloatQuat *q)
+369: {
+370:   q->qi = 1.0;
+371:   q->qx = 0;
+372:   q->qy = 0;
+373:   q->qz = 0;
+374: }
+375: 
+376: #define FLOAT_QUAT_NORM2(_q) (SQUARE((_q).qi) + SQUARE((_q).qx) + SQUARE((_q).qy) + SQUARE((_q).qz))
+377: 
+378: static inline float float_quat_norm(const struct FloatQuat *q)
+379: {
+380:   return sqrtf(SQUARE(q->qi) + SQUARE(q->qx) +  SQUARE(q->qy) + SQUARE(q->qz));
+381: }
+382: 
+383: static inline void float_quat_normalize(struct FloatQuat *q)
+384: {
+385:   float qnorm = float_quat_norm(q);
+386:   if (qnorm > FLT_MIN) {
+387:     q->qi = q->qi / qnorm;
+388:     q->qx = q->qx / qnorm;
+389:     q->qy = q->qy / qnorm;
+390:     q->qz = q->qz / qnorm;
+391:   }
+392: }
+393: 
+394: static inline void float_quat_invert(struct FloatQuat *qo, const struct FloatQuat *qi)
+395: {
+396:   QUAT_INVERT(*qo, *qi);
+397: }
+398: 
+399: static inline void float_quat_wrap_shortest(struct FloatQuat *q)
+400: {
+401:   if (q->qi < 0.) {
+402:     QUAT_EXPLEMENTARY(*q, *q);
+403:   }
+404: }
+405: 
+406: #define FLOAT_QUAT_EXTRACT(_vo, _qi) QUAT_EXTRACT_Q(_vo, _qi)
+407: 
+408: 
+FILE sw/airborne/math/pprz_algebra.h SHA256 f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0
+1: /*
+2:  * Copyright (C) 2008-2011  Antoine Drouin
+3:  *               2008-2014  The Paparazzi Team
+4:  *
+5:  * This file is part of paparazzi.
+6:  *
+7:  * paparazzi is free software; you can redistribute it and/or modify
+8:  * it under the terms of the GNU General Public License as published by
+9:  * the Free Software Foundation; either version 2, or (at your option)
+10:  * any later version.
+11:  *
+12:  * paparazzi is distributed in the hope that it will be useful,
+13:  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+14:  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+15:  * GNU General Public License for more details.
+16:  *
+17:  * You should have received a copy of the GNU General Public License
+18:  * along with paparazzi; see the file COPYING.  If not, see
+19:  * <http://www.gnu.org/licenses/>.
+20:  */
+21: 
+22: /**
+23:  * @file pprz_algebra.h
+24:  * @brief Paparazzi generic algebra macros.
+25:  *
+26:  * @addtogroup math
+27:  * @{
+28:  * Paparazzi math functions.
+29:  * @addtogroup math_algebra Algebra functions
+30:  * @{
+31:  * Algebra functions and macros.
+32:  * @addtogroup math_algebra_generic Generic Algebra macros
+33:  * @{
+34:  */
+35: 
+36: #ifndef PPRZ_ALGEBRA_H
+37: #define PPRZ_ALGEBRA_H
+38: 
+39: #ifdef __cplusplus
+40: extern "C" {
+41: #endif
+42: 
+43: #include <float.h>  /* for FLT_EPSILON */
+44: #include <string.h> /* for memcpy      */
+45: #include "std.h"  /* for ABS */
+46: #include "math.h" /* for log and fabs */
+47: 
+48: #define SQUARE(_a) ((_a)*(_a))
+49: 
+50: //
+51: //
+52: // Vector algebra
+53: //
+54: //
+55: 
+56: 
+57: /*
+58:  * Dimension 2 vectors
+59:  */
+60: 
+61: /* a =  {x, y} */
+62: #define VECT2_ASSIGN(_a, _x, _y) {    \
+63:     (_a).x = (_x);        \
+64:     (_a).y = (_y);        \
+65:   }
+66: 
+67: /* a = b */
+68: #define VECT2_COPY(_a, _b) {      \
+69:     (_a).x = (_b).x;        \
+70:     (_a).y = (_b).y;        \
+71:   }
+72: 
+73: /* a += b */
+74: #define VECT2_ADD(_a, _b) {     \
+75:     (_a).x += (_b).x;       \
+76:     (_a).y += (_b).y;       \
+77:   }
+78: 
+79: /* a -= b */
+80: #define VECT2_SUB(_a, _b) {     \
+81:     (_a).x -= (_b).x;       \
+82:     (_a).y -= (_b).y;       \
+83:   }
+84: 
+85: /* c = a + b */
+86: #define VECT2_SUM(_c, _a, _b) {     \
+87:     (_c).x = (_a).x + (_b).x;     \
+88:     (_c).y = (_a).y + (_b).y;     \
+89:   }
+90: 
+91: /* c = a - b */
+92: #define VECT2_DIFF(_c, _a, _b) {                \
+93:     (_c).x = (_a).x - (_b).x;     \
+94:     (_c).y = (_a).y - (_b).y;     \
+95:   }
+96: 
+97: /* _vo = _vi * _s */
+98: #define VECT2_SMUL(_vo, _vi, _s) {    \
+99:     (_vo).x =  (_vi).x * (_s);      \
+100:     (_vo).y =  (_vi).y * (_s);      \
+101:   }
+102: 
+103: /* _vo =  _vi / _s */
+104: #define VECT2_SDIV(_vo, _vi, _s) {    \
+105:     (_vo).x =  (_vi).x / (_s);      \
+106:     (_vo).y =  (_vi).y / (_s);      \
+107:   }
+108: 
+109: /* _v = Bound(_v, _min, _max) */
+110: #define VECT2_STRIM(_v, _min, _max) {         \
+340:     (_a).r = (_b).r;        \
+341:   }
+342: 
+343: /* a += b */
+344: #define RATES_ADD(_a, _b) {     \
+345:     (_a).p += (_b).p;       \
+346:     (_a).q += (_b).q;       \
+347:     (_a).r += (_b).r;       \
+348:   }
+349: 
+350: /* a -= b */
+351: #define RATES_SUB(_a, _b) {     \
+352:     (_a).p -= (_b).p;       \
+353:     (_a).q -= (_b).q;       \
+354:     (_a).r -= (_b).r;       \
+355:   }
+356: 
+357: /* c = a + b */
+358: #define RATES_SUM(_c, _a, _b) {     \
+359:     (_c).p = (_a).p + (_b).p;     \
+360:     (_c).q = (_a).q + (_b).q;     \
+361:     (_c).r = (_a).r + (_b).r;     \
+362:   }
+363: 
+364: /* c = a + _s * b */
+365: #define RATES_SUM_SCALED(_c, _a, _b, _s) {    \
+366:     (_c).p = (_a).p + (_s)*(_b).p;      \
+367:     (_c).q = (_a).q + (_s)*(_b).q;      \
+368:     (_c).r = (_a).r + (_s)*(_b).r;      \
+369:   }
+370: 
+371: /* c = a - b */
+372: #define RATES_DIFF(_c, _a, _b) {                \
+373:     (_c).p = (_a).p - (_b).p;     \
+374:     (_c).q = (_a).q - (_b).q;     \
+375:     (_c).r = (_a).r - (_b).r;     \
+376:   }
+377: 
+378: /* _ro =  _ri * _s */
+379: #define RATES_SMUL(_ro, _ri, _s) {    \
+380:     (_ro).p =  (_ri).p * (_s);      \
+381:     (_ro).q =  (_ri).q * (_s);      \
+382:     (_ro).r =  (_ri).r * (_s);      \
+383:   }
+384: 
+385: /* _ro =  _ri / _s */
+386: #define RATES_SDIV(_ro, _ri, _s) {    \
+387:     (_ro).p =  (_ri).p / (_s) ;     \
+388:     (_ro).q =  (_ri).q / (_s);      \
+389:     (_ro).r =  (_ri).r / (_s);      \
+390:   }
+391: 
+392: /* Element wise vector multiplication */
+393: #define RATES_EWMULT_RSHIFT(c, a, b, _s) {  \
+394:     (c).p = ((a).p * (b).p) >> (_s);    \
+395:     (c).q = ((a).q * (b).q) >> (_s);    \
+396:     (c).r = ((a).r * (b).r) >> (_s);    \
+397:   }
+398: 
+399: 
+400: /* _v = Bound(_v, _min, _max) */
+401: #define RATES_BOUND_CUBE(_v, _min, _max) {        \
+402:     (_v).p = (_v).p < (_min) ? (_min) : (_v).p > (_max) ? (_max) : (_v).p;  \
+403:     (_v).q = (_v).q < (_min) ? (_min) : (_v).q > (_max) ? (_max) : (_v).q;  \
+404:     (_v).r = (_v).r < (_min) ? (_min) : (_v).r > (_max) ? (_max) : (_v).r;  \
+405:   }
+FILE sw/include/std.h SHA256 e7aa895800db84129ee354b4d82eb02ae95f279b99d1a52b783038e19beaf2a3
+1: /*
+2:  * Copyright (C) 2005 Pascal Brisset, Antoine Drouin
+3:  *
+4:  * This file is part of paparazzi.
+5:  *
+6:  * paparazzi is free software; you can redistribute it and/or modify
+7:  * it under the terms of the GNU General Public License as published by
+8:  * the Free Software Foundation; either version 2, or (at your option)
+9:  * any later version.
+10:  *
+11:  * paparazzi is distributed in the hope that it will be useful,
+12:  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+13:  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+14:  * GNU General Public License for more details.
+15:  *
+16:  * You should have received a copy of the GNU General Public License
+17:  * along with paparazzi; see the file COPYING.  If not, write to
+18:  * the Free Software Foundation, 59 Temple Place - Suite 330,
+19:  * Boston, MA 02111-1307, USA.
+20:  *
+21:  *
+22:  * a couple of fundamentals used in the avr code
+23:  *
+24:  */
+25: 
+26: #ifndef STD_H
+27: #define STD_H
+28: 
+29: #include <inttypes.h>
+30: #include <stdbool.h>
+31: #include <math.h>
+32: 
+33: #ifdef SITL
+34:   #include <stdio.h> // for debuging in simulation
+35: #endif
+36: 
+37: /* some convenience macros to print debug/config messages at compile time */
+38: #include "message_pragmas.h"
+39: 
+40: /* stringify a define, e.g. one that was not quoted */
+41: #define _STRINGIFY(s) #s
+42: #define STRINGIFY(s) _STRINGIFY(s)
+43: 
+44: #define PTR(_f) &_f
+45: 
+46: #ifndef FALSE
+47:   #define FALSE false
+48: #endif
+49: #ifndef TRUE
+50:   #define TRUE true
+51: #endif
+52: 
+53: #ifndef NULL
+54:   #ifdef __cplusplus
+55:     #define NULL 0
+56:   #else
+57:     #define NULL ((void *)0)
+58:   #endif
+59: #endif
+60: 
+61: /* Unit (void) values */
+62: typedef uint8_t unit_t;
+63: 
+64: #ifndef M_PI
+65:   #define M_PI 3.14159265358979323846
+66: #endif
+67: 
+68: #ifndef M_PI_6
+69:   #define M_PI_6 (M_PI/6)
+70: #endif
+71: 
+72: #ifndef M_PI_4
+73:   #define M_PI_4 (M_PI/4)
+74: #endif
+75: 
+76: #ifndef M_PI_2
+77:   #define M_PI_2 (M_PI/2)
+78: #endif
+79: 
+80: 
+81: #ifndef bit_is_set
+82:   #define bit_is_set(x, b) ((x >> b) & 0x1)
+83: #endif
+84: 
+85: #ifndef _BV
+86:   #define _BV(bit) (1 << (bit))
+87: #endif
+88: 
+89: #define SetBit(a, n) a |= (1 << n)
+90: #define ClearBit(a, n) a &= ~(1 << n)
+91: 
+92: /** Normalize a rad angle between -PI and PI */
+93: #define NormRadAngle(x) { \
+94:     while (x > M_PI) x -= 2 * M_PI; \
+95:     while (x < -M_PI) x += 2 * M_PI; \
+96:   }
+97: /** Normalize a degree angle between 0 and 359 */
+98: #define NormCourse(x) { \
+99:     while (x < 0) x += 360; \
+100:     while (x >= 360) x -= 360; \
+101:   }
+102: /** Normalize a rad angle between 0 and 2*PI */
+103: #define NormCourseRad(x) { \
+104:     while (x < 0) x += 2*M_PI; \
+105:     while (x >= 2*M_PI) x -= 2*M_PI; \
+MODEL_EXAMPLE
+FILE paparazzi/models/float_quat_vmult/prepare/handoff.json
+{
+  "schema": "five-stage-handoff/1",
+  "case_id": "float_quat_vmult",
+  "stage": "prepare",
+  "status": "proved",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "arch": "x86",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert 3.17 x86-64 Archi/Floats recorded by manifest"
+  },
+  "paths_relative_to": "case",
+  "outputs": [
+    {
+      "role": "source",
+      "path": "prepare/source/float_quat_vmult.c",
+      "sha256": "64c3359619e2f8de1f8c0b16ace92ab01c969fb7d408981bd68ba0fb7b8d80ff"
+    },
+    {
+      "role": "bindings",
+      "path": "prepare/source/bindings.json",
+      "sha256": "5008c2ce102edfcd6cc97811fa3d71172ce3292f305d606e2de9da37459189a0"
+    },
+    {
+      "role": "types",
+      "path": "prepare/source/quat_types.h",
+      "sha256": "b8d33304e002cef484dfd48c5e2cb0eab8e4a7ac751587950386a0cc19d9c08f"
+    },
+    {
+      "role": "verification-request",
+      "path": "prepare/verification-request.json",
+      "sha256": "3f19a534aed0ba5746eedfb4cc81b00000870b10efdc8897ef10f5597855f68f"
+    },
+    {
+      "role": "extraction",
+      "path": "prepare/extraction.json",
+      "sha256": "3b4cc837e3fd1b5aae51317ce7ad564494cf1521d40dba2034c6def0271ce583"
+    },
+    {
+      "role": "costs",
+      "path": "prepare/report/costs.json",
+      "sha256": "9f816eefe9be014bbc1513aa98ecdc5588e73552c6c8c805c66f1805f181c828"
+    }
+  ],
+  "limitations": []
+}
+
+FILE paparazzi/models/float_quat_vmult/prepare/source/bindings.json
+{
+  "entry": "float_quat_vmult",
+  "signature": "void float_quat_vmult(struct FloatVect3 *v_out, const struct FloatQuat *q, const struct FloatVect3 *v_in)",
+  "source": "prepare/source/float_quat_vmult.c",
+  "sha256": "64c3359619e2f8de1f8c0b16ace92ab01c969fb7d408981bd68ba0fb7b8d80ff",
+  "dependencies": [
+    {
+      "path": "prepare/source/quat_types.h",
+      "sha256": "b8d33304e002cef484dfd48c5e2cb0eab8e4a7ac751587950386a0cc19d9c08f"
+    }
+  ],
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "external_bindings": [],
+  "callees": [],
+  "c_dialect": "C99",
+  "preprocess_options": [],
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "arch": "x86",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert 3.17 x86-64 Archi/Floats recorded by manifest"
+  },
+  "source_preservation": "Original double 0.5, original double M_SQRT2 and original integer constants retained unchanged; no reassociation or float replacement.",
+  "original_sources": [
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.c",
+      "sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00"
+    }
+  ],
+  "extraction": {
+    "path": "prepare/extraction.json",
+    "sha256": "3b4cc837e3fd1b5aae51317ce7ad564494cf1521d40dba2034c6def0271ce583"
+  },
+  "dependency_original_provenance": [
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h",
+      "upstream_sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "start_line": 54,
+      "end_line": 58,
+      "text_sha256": "96409cbb907ef184f40b19d175ed0b15508ebeba4bfce4aa840918c6d88b57b2"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h",
+      "upstream_sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "start_line": 63,
+      "end_line": 68,
+      "text_sha256": "475aff2989d0d9a35aaafba8a45d5c5426f9b34e3ef335b626fa2669d52c9ec6"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h",
+      "upstream_sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "start_line": 77,
+      "end_line": 79,
+      "text_sha256": "2e5b83f1c8647c7b4731c43a49623004b3c09b5146925221c5200e283a5c69a3"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h",
+      "upstream_sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "start_line": 46,
+      "end_line": 46,
+      "text_sha256": "7de6bb74df296e8ccffa6f63f6860a5bcdef84172b671ba5510d4f7bc3b212bd"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra.h",
+      "upstream_sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "start_line": 436,
+      "end_line": 436,
+      "text_sha256": "0c5e5f6f2321da19d612aa22605afba1cb72ebd48d99329500d8fac0a0f9a539"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra.h",
+      "upstream_sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "start_line": 660,
+      "end_line": 660,
+      "text_sha256": "d66b91a4b87387f566cf22e60d576e1cf0d08b2dffd505e72e3e4736563e928c"
+    },
+    {
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.c",
+      "upstream_sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00",
+      "start_line": 429,
+      "end_line": 451,
+      "text_sha256": "20de2e286de34971d2f7457f0ef50bf547f342247431fb172cd23575562ea001"
+    }
+  ]
+}
+

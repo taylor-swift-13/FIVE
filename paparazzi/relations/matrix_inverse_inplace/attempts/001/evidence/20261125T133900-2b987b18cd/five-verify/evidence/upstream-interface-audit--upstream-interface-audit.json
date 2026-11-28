@@ -1,0 +1,52 @@
+{
+  "schema": "five-upstream-interface-audit/1",
+  "pinned_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "source_hash_matched": true,
+  "reference_contexts": [
+    {
+      "file": "sw/airborne/math/pprz_matrix_decomp_float.c",
+      "line": 729,
+      "context": "  float_mat_invert(INV_AATAA, AATAA, D_1);\n\n  DEBUG_PRINT(\"GENERIC INV:\\n\");\n  DEBUG_MAT_PRINT(D_1, D_1, INV_AATAA);\n\n\n  //float_mat_inv_2d(INV_AATAA, _INV_AATAA);\n  float _PINV[D_1][count];\n  MAKE_MATRIX_PTR(PINV, _PINV, D_1);\n  // TODO: what is the difference with float_mat_mul used above? Only that this is a matrix expansion?\n  MAT_MUL(D_1, D_1, count, PINV, INV_AATAA, AAT);\n\n  DEBUG_PRINT(\"PINV:\\n\");\n  DEBUG_MAT_PRINT(D_1, count, PINV);\n"
+    },
+    {
+      "file": "sw/airborne/math/pprz_algebra_float.h",
+      "line": 915,
+      "context": "    }\n  }\n}\n\n\n\nextern bool float_mat_inv_2d(float inv_out[4], const float mat_in[4]);\nextern void float_mat2_mult(struct FloatVect2 *vect_out, const float mat[4], const struct FloatVect2 vect_in);\nextern bool float_mat_inv_3d(float inv_out[3][3], const float mat_in[3][3]);\nextern void float_mat3_mult(struct FloatVect3 *vect_out, const float mat[3][3], const struct FloatVect3 vect_in);\nextern bool float_mat_inv_4d(float invOut[4][4], const float mat_in[4][4]);\n\nextern void float_vect3_bound_in_2d(struct FloatVect3 *vect3, const float bound);\nextern void float_vect3_bound_in_3d(struct FloatVect3 *vect3, const float bound);\nextern void float_vect3_scale_in_2d(struct FloatVect3 *vect3, const float norm_des);"
+    },
+    {
+      "file": "sw/airborne/math/pprz_algebra_float.c",
+      "line": 797,
+      "context": " *\n * @param inv_out[4] inverted matrix output\n * @param mat_in[4] matrix to be inverted\n *\n * @return success (0) or not invertible (1)\n */\nbool float_mat_inv_2d(float inv_out[4], const float mat_in[4])\n{\n  float det = mat_in[0] * mat_in[3] - mat_in[1] * mat_in[2];\n\n  if (fabsf(det) < 1e-4) { return 1; } //not invertible\n\n  inv_out[0] =  mat_in[3] / det;\n  inv_out[1] = -mat_in[1] / det;\n  inv_out[2] = -mat_in[2] / det;"
+    }
+  ],
+  "scan_result": [
+    {
+      "path": "sw/airborne/math/pprz_matrix_decomp_float.c",
+      "line": 729,
+      "text": "  //float_mat_inv_2d(INV_AATAA, _INV_AATAA);"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "line": 915,
+      "text": "extern bool float_mat_inv_2d(float inv_out[4], const float mat_in[4]);"
+    },
+    {
+      "path": "sw/airborne/math/pprz_algebra_float.c",
+      "line": 797,
+      "text": "bool float_mat_inv_2d(float inv_out[4], const float mat_in[4])"
+    }
+  ],
+  "interpretation": "No explicit inplace/nonoverlap API condition seen in matched declaration and definition comments; current snapshot references require distinguishing function definitions/declarations and commented example from active calls.",
+  "original_audit_receipts": [
+    {
+      "path": "_build/matrix-inplace-parent-audit/upstream-references.json",
+      "sha256": "a3c79ab53f60564ad857df62f0ffa26688e1af2396d9e1027f1b8c86c0919b25"
+    },
+    {
+      "path": "_build/matrix-inplace-parent-audit/upstream-full-reference-audit.json",
+      "sha256": "cddf8331b62a8c5fd79d64955e1e713a7ac2942b6052cb5059e1e08a8074e867"
+    }
+  ],
+  "parent_review_run": "runs/20261125T133551-f74003ed7e/five-verify",
+  "scope": "Pinned full snapshot reference audit; declarations/definitions and a commented example are distinguished from active calls. No explicit in-place/nonoverlap API promise found. Preserved artifact does not depend solely on _build."
+}

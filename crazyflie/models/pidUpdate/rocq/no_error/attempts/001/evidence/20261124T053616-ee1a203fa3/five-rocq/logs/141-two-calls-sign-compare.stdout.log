@@ -1,0 +1,108 @@
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+TWO frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr (Eval (Vint (Float32.to_bits x)) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (sign_test id2) tint)
+      k e mf))
+TWO frontier:
+(total ge Q
+   (Returnstate (Vint (Float32.to_bits x))
+      (Kcall f e
+         (fun x : expr =>
+          Ebinop One
+            (Ecast (Ebinop Oshr x (Eval (Vint (Int.repr 31)) tint) tuint)
+               tint)
+            (sign_test id2) tint)
+         tuint k)
+      mf))
+TWO frontier:
+(total ge Q
+   (Callstate (Internal f___FLOAT_BITS) [Vsingle x]
+      (Kcall f e
+         (fun x : expr =>
+          Ebinop One
+            (Ecast (Ebinop Oshr x (Eval (Vint (Int.repr 31)) tint) tuint)
+               tint)
+            (sign_test id2) tint)
+         tuint k)
+      m))
+TWO frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Eval (Vsingle x) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (sign_test id2) tint)
+      k e m))
+TWO frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Evalof (Eloc b1 Ptrofs.zero Full tfloat) tfloat)
+                     Enil)
+                  tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (sign_test id2) tint)
+      k e m))
+TWO frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Evalof (Evar id1 tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (sign_test id2) tint)
+      k e m))
+TWO frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr
+               (Ecall
+                  (Evalof (Eloc bit_block Ptrofs.zero Full bit_type) bit_type)
+                  (Econs (Evalof (Evar id1 tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (sign_test id2) tint)
+      k e m))
+TWO frontier: (total ge Q (ExprState f (sign_compare id1 id2) k e m))

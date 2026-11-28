@@ -1,0 +1,246 @@
+FILE paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c EXISTS True
+SHA256 ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b
+1: /* FIVE deterministic software sqrtf: integer restoring square root.
+2:  * Target: IEEE binary32 float and uint32_t/uint64_t; nearest-even result.
+3:  * NaNs retain sign/payload and are quieted; negative nonzero values produce
+4:  * 0x7fc00000; signed zero is preserved. No libm or floating arithmetic.
+5:  *
+6:  * Normalize x = mantissa * 2^(exponent-23) with even exponent. The radicand
+7:  * mantissa*2^23 has fewer than 49 bits. Twenty-four restoring steps obtain
+8:  * floor(sqrt(radicand)) and its remainder. Rounding upward iff remainder
+9:  * exceeds the integer root selects the nearest significand: the squared
+10:  * half-integer threshold is root^2 + root + 1/4, so an integer radicand
+11:  * cannot be a tie. This explanation is not a Rocq accuracy theorem.
+12:  */
+13: #include <stdint.h>
+14: 
+15: union FiveSqrtBits { float f; uint32_t u; };
+16: 
+17: #define FIVE_NORMALIZE_STEP \
+18:   { \
+19:     if (mantissa < 0x00800000U) { \
+20:       mantissa = mantissa << 1; \
+21:       exponent = exponent - 1; \
+22:     } \
+23:   }
+24: 
+25: #define FIVE_RESTORE_STEP(shift) \
+26:   { \
+27:     pair = (uint32_t)((radicand >> (shift)) & 3ULL); \
+28:     remainder = (remainder << 2) | pair; \
+29:     trial = (root << 2) | 1U; \
+30:     if (remainder >= trial) { \
+31:       remainder = remainder - trial; \
+32:       root = (root << 1) | 1U; \
+33:     } else { \
+34:       root = root << 1; \
+35:     } \
+36:   }
+37: 
+38: static float five_sqrtf(float x)
+39: {
+40:   union FiveSqrtBits view;
+41:   uint32_t magnitude;
+42:   uint32_t exponent_bits;
+43:   uint32_t mantissa;
+44:   int exponent;
+45:   int result_exponent;
+46:   uint64_t radicand;
+47:   uint32_t pair;
+48:   uint32_t remainder;
+49:   uint32_t trial;
+50:   uint32_t root;
+51: 
+52:   view.f = x;
+53:   magnitude = view.u & 0x7fffffffU;
+54:   if (magnitude > 0x7f800000U) {
+55:     view.u = view.u | 0x00400000U;
+56:     return view.f;
+57:   }
+58:   if (magnitude == 0U) {
+59:     return x;
+60:   }
+61:   if ((view.u & 0x80000000U) != 0U) {
+62:     view.u = 0x7fc00000U;
+63:     return view.f;
+64:   }
+65:   if (magnitude == 0x7f800000U) {
+66:     return x;
+67:   }
+68: 
+69:   exponent_bits = magnitude >> 23;
+70:   mantissa = magnitude & 0x007fffffU;
+71:   if (exponent_bits == 0U) {
+72:     exponent = -126;
+73:     FIVE_NORMALIZE_STEP /*  1 */
+74:     FIVE_NORMALIZE_STEP /*  2 */
+75:     FIVE_NORMALIZE_STEP /*  3 */
+76:     FIVE_NORMALIZE_STEP /*  4 */
+77:     FIVE_NORMALIZE_STEP /*  5 */
+78:     FIVE_NORMALIZE_STEP /*  6 */
+79:     FIVE_NORMALIZE_STEP /*  7 */
+80:     FIVE_NORMALIZE_STEP /*  8 */
+81:     FIVE_NORMALIZE_STEP /*  9 */
+82:     FIVE_NORMALIZE_STEP /* 10 */
+83:     FIVE_NORMALIZE_STEP /* 11 */
+84:     FIVE_NORMALIZE_STEP /* 12 */
+85:     FIVE_NORMALIZE_STEP /* 13 */
+86:     FIVE_NORMALIZE_STEP /* 14 */
+87:     FIVE_NORMALIZE_STEP /* 15 */
+88:     FIVE_NORMALIZE_STEP /* 16 */
+89:     FIVE_NORMALIZE_STEP /* 17 */
+90:     FIVE_NORMALIZE_STEP /* 18 */
+91:     FIVE_NORMALIZE_STEP /* 19 */
+92:     FIVE_NORMALIZE_STEP /* 20 */
+93:     FIVE_NORMALIZE_STEP /* 21 */
+94:     FIVE_NORMALIZE_STEP /* 22 */
+95:     FIVE_NORMALIZE_STEP /* 23 */
+96:   } else {
+97:     exponent = (int)exponent_bits - 127;
+98:     mantissa = mantissa | 0x00800000U;
+99:   }
+100:   if (exponent % 2 != 0) {
+101:     mantissa = mantissa << 1;
+102:     exponent = exponent - 1;
+103:   }
+104:   radicand = (uint64_t)mantissa << 23;
+105:   remainder = 0U;
+106:   root = 0U;
+107:   FIVE_RESTORE_STEP(46)
+108:   FIVE_RESTORE_STEP(44)
+109:   FIVE_RESTORE_STEP(42)
+110:   FIVE_RESTORE_STEP(40)
+111:   FIVE_RESTORE_STEP(38)
+112:   FIVE_RESTORE_STEP(36)
+113:   FIVE_RESTORE_STEP(34)
+114:   FIVE_RESTORE_STEP(32)
+115:   FIVE_RESTORE_STEP(30)
+116:   FIVE_RESTORE_STEP(28)
+117:   FIVE_RESTORE_STEP(26)
+118:   FIVE_RESTORE_STEP(24)
+119:   FIVE_RESTORE_STEP(22)
+120:   FIVE_RESTORE_STEP(20)
+121:   FIVE_RESTORE_STEP(18)
+122:   FIVE_RESTORE_STEP(16)
+123:   FIVE_RESTORE_STEP(14)
+124:   FIVE_RESTORE_STEP(12)
+125:   FIVE_RESTORE_STEP(10)
+126:   FIVE_RESTORE_STEP(8)
+127:   FIVE_RESTORE_STEP(6)
+128:   FIVE_RESTORE_STEP(4)
+129:   FIVE_RESTORE_STEP(2)
+130:   FIVE_RESTORE_STEP(0)
+131:   if (remainder > root) {
+132:     root = root + 1U;
+133:   }
+134:   result_exponent = exponent / 2 + 127;
+135:   if (root == 0x01000000U) {
+136:     root = root >> 1;
+137:     result_exponent = result_exponent + 1;
+138:   }
+139:   view.u = ((uint32_t)result_exponent << 23) | (root & 0x007fffffU);
+140:   return view.f;
+141: }
+142: 
+143: #undef FIVE_NORMALIZE_STEP
+144: #undef FIVE_RESTORE_STEP
+FILE paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.h EXISTS False
+FILE paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/bindings.json EXISTS True
+SHA256 cc7bf2183170ad52a90697279b0287ac91061fdd13e2f93901443cf7615ffead
+1: {
+2:   "entry": "gh_update_ref_from_speed_sp",
+3:   "signature": "void (struct FloatVect2)",
+4:   "target": {
+5:     "semantics": "CompCert Csem/Cexec",
+6:     "version": "3.17",
+7:     "arch": "x86",
+8:     "model": "64",
+9:     "abi": "standard",
+10:     "bitsize": 64,
+11:     "system": "linux",
+12:     "endianness": "little",
+13:     "float32": "IEEE754 binary32",
+14:     "rounding": "round-to-nearest-ties-to-even",
+15:     "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+16:     "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+17:   },
+18:   "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+19:   "prepared_source": {
+20:     "path": "gh_update_ref_from_speed_sp.c",
+21:     "sha256": "bfbb3e4f976d9482dbb2ccecc513001a165507c06a6643235c40d1eac29e44fb"
+22:   },
+23:   "external_calls": [
+24:     {
+25:       "original": "sqrtf",
+26:       "actual": "five_sqrtf",
+27:       "kind": "explicit fixed internal C implementation",
+28:       "source": "five_sqrtf.c",
+29:       "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+30:       "scope": "Exact execution of common finite integer restoring C algorithm. Native libm equivalence/IEEE accuracy transfer not claimed as proved."
+31:     }
+32:   ],
+33:   "compilation_options": [
+34:     "-fstruct-passing"
+35:   ],
+36:   "limitations": [
+37:     "Native system libm equivalence and software IEEE accuracy theorem outside requested fixed-binding execution relation."
+38:   ],
+39:   "dependencies": [
+40:     {
+41:       "path": "five_sqrtf.c",
+42:       "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+43:       "origin": "paparazzi/report/guidance_mode/evidence/software-sqrt-binding/restoring/five_sqrtf.c"
+44:     }
+45:   ],
+46:   "binding_revision": "integer-restoring-v2"
+47: }
+BUILTINS 394: Definition standard_builtin_table : list (string * standard_builtin) :=
+BUILTINS 395:     ("__builtin_sel", BI_select Tint)
+BUILTINS 396:  :: ("__builtin_sel", BI_select Tlong)
+BUILTINS 397:  :: ("__builtin_sel", BI_select Tfloat)
+BUILTINS 398:  :: ("__builtin_sel", BI_select Tsingle)
+BUILTINS 399:  :: ("__builtin_fabs", BI_fabs)
+BUILTINS 400:  :: ("__builtin_fabsf", BI_fabsf)
+BUILTINS 401:  :: ("__builtin_fsqrt", BI_fsqrt)
+BUILTINS 402:  :: ("__builtin_sqrt", BI_fsqrt)
+BUILTINS 403:  :: ("__builtin_negl", BI_negl)
+BUILTINS 404:  :: ("__builtin_addl", BI_addl)
+BUILTINS 405:  :: ("__builtin_subl", BI_subl)
+BUILTINS 406:  :: ("__builtin_mull", BI_mull)
+BUILTINS 407:  :: ("__builtin_bswap16", BI_i16_bswap)
+BUILTINS 408:  :: ("__builtin_bswap", BI_i32_bswap)
+BUILTINS 409:  :: ("__builtin_bswap32", BI_i32_bswap)
+BUILTINS 410:  :: ("__builtin_bswap64", BI_i64_bswap)
+BUILTINS 411:  :: ("__builtin_unreachable", BI_unreachable)
+BUILTINS 412:  :: ("__compcert_i64_umulh", BI_i64_umulh)
+BUILTINS 424:  :: ("__compcert_i64_utod", BI_i64_utod)
+BUILTINS 425:  :: ("__compcert_i64_stof", BI_i64_stof)
+BUILTINS 426:  :: ("__compcert_i64_utof", BI_i64_utof)
+BUILTINS 427:  :: nil.
+BUILTINS 428: 
+BUILTINS 429: Definition standard_builtin_sig (b: standard_builtin) : signature :=
+BUILTINS 430:   match b with
+BUILTINS 431:   | BI_select t =>
+BUILTINS 432:       let t := inj_type t in [Xint; t; t ---> t]
+BUILTINS 433:   | BI_fabs | BI_fsqrt =>
+BUILTINS 434:       [Xfloat ---> Xfloat]
+BUILTINS 435:   | BI_fabsf =>
+BUILTINS 436:       [Xsingle ---> Xsingle]
+BUILTINS 437:   | BI_negl =>
+BUILTINS 438:       [Xlong ---> Xlong]
+BUILTINS 439:   | BI_addl | BI_subl | BI_i64_umulh| BI_i64_smulh 
+BUILTINS 440:   | BI_i64_sdiv | BI_i64_udiv | BI_i64_smod | BI_i64_umod =>
+BUILTINS 462: Program Definition standard_builtin_sem (b: standard_builtin) : builtin_sem (sig_res (standard_builtin_sig b)) :=
+BUILTINS 463:   match b with
+BUILTINS 464:   | BI_select t =>
+BUILTINS 465:       mkbuiltin (inj_type t) 
+BUILTINS 466:        (fun vargs => match vargs with
+BUILTINS 467:           | Vint n :: v1 :: v2 :: nil => Some (Val.normalize (if Int.eq n Int.zero then v2 else v1) t)
+BUILTINS 468:           | _ => None
+BUILTINS 469:         end) _ _
+BUILTINS 470:   | BI_fabs => mkbuiltin_n1t Tfloat Xfloat Float.abs
+BUILTINS 471:   | BI_fabsf => mkbuiltin_n1t Tsingle Xsingle Float32.abs
+BUILTINS 472:   | BI_fsqrt => mkbuiltin_n1t Tfloat Xfloat Float.sqrt
+BUILTINS 473:   | BI_negl => mkbuiltin_n1t Tlong Xlong Int64.neg
+BUILTINS 474:   | BI_addl => mkbuiltin_v2t Xlong Val.addl _ _ 
+BUILTINS 475:   | BI_subl => mkbuiltin_v2t Xlong Val.subl _ _

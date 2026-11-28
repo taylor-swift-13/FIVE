@@ -1,0 +1,9 @@
+
+from pathlib import Path
+import json,collections,hashlib
+r=Path('/home/yangfp/five');c=r/'paparazzi/models/float_quat_normalize';s=json.loads(Path('/tmp/five-quat-workflow-state.json').read_text());run=Path(s['runs']['five-cbmc']);meta=json.loads((run/'run.json').read_text());cmd=next(x for x in meta['commands'] if x['id'].endswith('traditional-all-binary32-safety'))
+raw=run/cmd['stdout'];data=json.loads(raw.read_text());props=[p for item in data for p in item.get('result',[])]
+assert props and all(p['status']=='SUCCESS' for p in props)
+(c/'cbmc/results.json').write_bytes(raw.read_bytes());(c/'cbmc/properties.json').write_text(json.dumps({'schema':'five-cbmc-properties/1','properties':props},indent=2)+'\n')
+(c/'cbmc/report/report.md').write_text('# float_quat_normalize traditional CBMC\n\nPassed: %d/%d actual emitted properties. Input: four arbitrary binary32 values in a writable initialized quaternion with two caller frame words. No finite-input restriction.\n\nThe retained original body and software sqrt are executed. Automatic memory/arithmetic checks and both frame assertions succeeded. All macro iterations are statically unrolled; --unwind 1 with unwinding assertions was enabled. Floating overflow/NaN are not treated as C errors.\n\nThis is traditional bounded model checking, not a Rocq proof or a normalization-accuracy theorem. Original property IDs, locations and raw results are retained. No independent recheck question or proof was requested. Counterexample: not_applicable.\n\nActual measurements and failures are retained in costs.json and the archived run.\n' % (len(props),len(props)))
+print(json.dumps({'properties':len(props),'outcomes':dict(collections.Counter(p['status'] for p in props)),'source_sha256':hashlib.sha256((c/'prepare/source/float_quat_normalize.c').read_bytes()).hexdigest()}))

@@ -1,0 +1,64 @@
+{
+  "entry": "simple_kinematic_kalman_update_speed",
+  "source": "prepare/source/simple_kinematic_kalman_update_speed.c",
+  "signature": "void simple_kinematic_kalman_update_speed(struct SimpleKinematicKalman *, struct FloatVect3, uint8_t)",
+  "sha256": "889924b3c373350f7ac2ca592acbd417776288db080f26ddf48ca7a94902464f",
+  "dependencies": [
+    {
+      "path": "prepare/source/kalman_types.h",
+      "sha256": "e5678b2ad1becac717b83a2415b398b05395d697cfcdba10429862b13c4005d1"
+    },
+    {
+      "path": "prepare/source/matrix_inverse.c",
+      "sha256": "681351ef58122af0983beebbb292c2d3816a57c416caaab853dfef4e48f18080"
+    }
+  ],
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert target Archi/Floats pinned by generated manifest"
+  },
+  "preprocess_options": [],
+  "frontend_options": [
+    "-fstruct-passing"
+  ],
+  "callee_closure": [
+    "simple_kinematic_kalman_update",
+    "float_mat_invert",
+    "float_mat_transpose",
+    "float_mat_mul",
+    "float_mat_vect_mul",
+    "float_vect_diff",
+    "float_vect_add",
+    "fabsf"
+  ],
+  "witness_setup": "Original simple_kinematic_kalman_init retained to establish reachable native/CBMC initialization; not an additional verification entry.",
+  "external_bindings": [
+    {
+      "symbol": "float_mat_invert",
+      "original": "sw/airborne/math/pprz_algebra_float.c",
+      "actual_native_cbmc": "prepare/source/matrix_inverse.c",
+      "actual_compcert": "external declaration; original body uses unsupported runtime-sized array",
+      "redirected": false,
+      "correspondence": "No closed whole-call CompCert claim without inverse semantics; requested Rocq prefix proof ends before this external call."
+    },
+    {
+      "symbol": "fabsf",
+      "original": "C math library",
+      "actual": "C math header and tool builtin support; no source rewrite",
+      "redirected": false
+    }
+  ],
+  "extraction": "prepare/extraction.json",
+  "source_preservation": "All retained function bodies, original constants, evaluation order and VLA dimensions unchanged."
+}

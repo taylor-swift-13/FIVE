@@ -1,0 +1,11 @@
+from pathlib import Path
+import sys,json,importlib.util
+r=Path('/home/yangfp/five');sys.path.insert(0,str(r/'scripts'));from five_telemetry import sha
+from example_proof_gate import validate_current
+from compcert_gate import check_spec_recheck
+rel=r/'paparazzi/relations/matrix_inverse_inplace';a=rel/'attempts/001';e=a/'evidence';s=json.loads((rel/'problem/status.json').read_text());b=json.loads((e/'exact-bindings.json').read_text());assert s['status']=='proved'and len(s['requested_goals'])==209 and s['requested_goals']==[x['requested_goal']for x in b];validate_current(r,rel/'problem',a,s)
+raw=json.loads((e/'cbmc-properties.json').read_text());assert len(raw['properties'])==201 and[x['requested_goal']for x in b[8:]]==[x['property']for x in raw['properties']]
+request=json.loads((e/'inputs/request.json').read_text());mp=r/request['model_manifest']['path'];m=json.loads(mp.read_text());ex={x['path']:x['sha256']for x in[m['files']['Source.v'],m['files']['Execution.v']]};ledger=check_spec_recheck(r,e/'spec-recheck.json',raw['request_sha256'],sha(mp),m['source']['path'],ex);assert ledger['proved']==200 and ledger['refuted']==1
+frozen=json.loads((r/'_build/matrix-inplace-parent-audit/frozen-new-question.json').read_text());assert sha(rel/'problem/Spec.v')==frozen['specification_sha256']and s['requested_goals']==frozen['requested_goals']
+spec=importlib.util.spec_from_file_location('artifact_validation',r/'scripts/check-example-artifacts.py');mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod);v=mod.Validator(r,['ultra']);v.proof_problem(rel/'problem');v.costs(a/'cbmc-costs.json',True);v.links(a/'report.md')
+result={'status':'failed'if v.errors else'passed','actual_status':'proved','requested_goals':209,'actual_cbmc_ids':201,'proved_properties':ledger['proved'],'refuted_properties':ledger['refuted'],'frozen_specification_sha256':sha(rel/'problem/Spec.v'),'artifact_errors':v.errors,'scope':'Actual canonical JSON/readback +exact gate +all201 raw IDs/scoped ledger/original trace replay +frozen question +examples format; no repeat of already completed independent kernel.'};(e/'final-validation.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2));assert not v.errors

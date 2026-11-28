@@ -1,0 +1,95 @@
+{
+  "schema": "five-stage-handoff/1",
+  "case_id": "float_quat_normalize",
+  "stage": "five-prepare",
+  "status": "passed",
+  "entry": "float_quat_normalize",
+  "entry_signature": "void float_quat_normalize(struct FloatQuat *q)",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "paths_relative_to": "case",
+  "outputs": [
+    {
+      "role": "prepared_c",
+      "path": "prepare/source/float_quat_normalize.c",
+      "sha256": "7273366c7b1abe50f1a5e9ad8e8f0e2c12e6ec108d3af3af29e1fb8fb5a10511"
+    },
+    {
+      "role": "bindings",
+      "path": "prepare/source/bindings.json",
+      "sha256": "661a830a1cb86b1b450e899975895ed4baa3a426cd140267f99bf7ad38aa2114"
+    },
+    {
+      "role": "prepared_types",
+      "path": "prepare/source/quat_types.h",
+      "sha256": "ec6b5660924733cd4f232de954dbb44379ca3112ef2499cd2542d6927884ee9f"
+    },
+    {
+      "role": "software_sqrt",
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+    },
+    {
+      "role": "target_integer_header",
+      "path": "prepare/source/stdint.h",
+      "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817"
+    },
+    {
+      "role": "target_float_header",
+      "path": "prepare/source/float.h",
+      "sha256": "05753fdb9a5dea118763427e08e893a83b02baac658c890b9ab063dcf603e793"
+    },
+    {
+      "role": "upstream_license",
+      "path": "prepare/source/COPYING.upstream",
+      "sha256": "1ca3e8f71b7de618968e7ea9fe47822d9e704dc476aef8544033abedec355225"
+    },
+    {
+      "role": "extraction",
+      "path": "prepare/extraction.json",
+      "sha256": "139273786c3d333d2da3b03a07b612dadea73bc0469efe8731d09dac4537e887"
+    },
+    {
+      "role": "verification_request",
+      "path": "prepare/verification-request.json",
+      "sha256": "7dd2d7c581212a39e0d001bf34332907b176fc3843049c5e022dbbfff0977238"
+    },
+    {
+      "role": "stage_manifest",
+      "path": "prepare/report/manifest.json",
+      "sha256": "630492c0c88df193258b7e234f69081e1fbffa5c0d3a4bcdbca1a9ed19ad2cf9"
+    },
+    {
+      "role": "stage_report",
+      "path": "prepare/report/report.md",
+      "sha256": "072f22cbe4359e305067d34714fa499c1e93fa4368761dcc8951e94b675ccea3"
+    },
+    {
+      "role": "stage_costs",
+      "path": "prepare/report/costs.json",
+      "sha256": "0bb32e0b3f7e33bb45970bfd3e719959cad84878f0dfccca9a8a6b121b0bef52"
+    }
+  ],
+  "limitations": [
+    "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+    "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+    "No model, CBMC property, safety proof, termination proof or normalization accuracy property is produced by this prepare-only request.",
+    "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+    "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+  ],
+  "next_stage": "five-cbmc",
+  "next_stage_status": "not_run",
+  "scope": "Preparation only; no downstream properties or proof attempts selected."
+}

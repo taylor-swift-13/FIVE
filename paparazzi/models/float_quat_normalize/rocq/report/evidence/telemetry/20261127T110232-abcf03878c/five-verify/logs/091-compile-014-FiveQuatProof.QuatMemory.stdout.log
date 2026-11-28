@@ -1,0 +1,148 @@
+(match
+   (if type_eq qtype (typeof (Ederef qread qtype))
+    then
+     match
+       match
+         (fix pure_rval (a : expr) : option val :=
+            match a with
+            | Eval v _ => Some v
+            | Evalof l ty =>
+                if type_eq ty (typeof l)
+                then
+                 match pure_lval l with
+                 | Some (b, ofs, bf) =>
+                     match do_deref_loc QE.ge quiet_world ty m b ofs bf with
+                     | Some (_, _, v) => Some v
+                     | None => None
+                     end
+                 | None => None
+                 end
+                else None
+            | Eaddrof l _ =>
+                match pure_lval l with
+                | Some (b, ofs, Full) => Some (Vptr b ofs)
+                | Some (b, ofs, Bits _ _ _ _) => None
+                | None => None
+                end
+            | Eunop op a0 _ =>
+                match pure_rval a0 with
+                | Some v => sem_unary_operation op v (typeof a0) m
+                | None => None
+                end
+            | Ebinop op a0 b _ =>
+                match pure_rval a0 with
+                | Some v =>
+                    match pure_rval b with
+                    | Some w =>
+                        sem_binary_operation QE.ge op v 
+                          (typeof a0) w (typeof b) m
+                    | None => None
+                    end
+                | None => None
+                end
+            | Ecast a0 ty =>
+                match pure_rval a0 with
+                | Some v => sem_cast v (typeof a0) ty m
+                | None => None
+                end
+            | Esizeof ty _ => Some (Vptrofs (Ptrofs.repr (sizeof QE.ge ty)))
+            | Ealignof ty _ =>
+                Some (Vptrofs (Ptrofs.repr (alignof QE.ge ty)))
+            | _ => None
+            end
+          with pure_lval (a : expr) : option (block * ptrofs * bitfield) :=
+            match a with
+            | Evar id ty =>
+                match e ! id with
+                | Some (b, ty') =>
+                    if type_eq ty ty'
+                    then Some (b, Ptrofs.zero, Full)
+                    else None
+                | None =>
+                    match Globalenvs.Genv.find_symbol QE.ge id with
+                    | Some b => Some (b, Ptrofs.zero, Full)
+                    | None => None
+                    end
+                end
+            | Efield a0 id _ =>
+                match pure_rval a0 with
+                | Some (Vptr b ofs) =>
+                    match typeof a0 with
+                    | Tstruct sid _ =>
+                        match QE.ge ! sid with
+                        | Some co =>
+                            match field_offset QE.ge id (co_members co) with
+                            | OK (delta, bf) =>
+                                Some
+                                  (b, Ptrofs.add ofs (Ptrofs.repr delta), bf)
+                            | Error _ => None
+                            end
+                        | None => None
+                        end
+                    | Tunion sid _ =>
+                        match QE.ge ! sid with
+                        | Some co =>
+                            match
+                              union_field_offset QE.ge id (co_members co)
+                            with
+                            | OK (delta, bf) =>
+                                Some
+                                  (b, Ptrofs.add ofs (Ptrofs.repr delta), bf)
+                            | Error _ => None
+                            end
+                        | None => None
+                        end
+                    | _ => None
+                    end
+                | _ => None
+                end
+            | Ederef a0 _ =>
+                match pure_rval a0 with
+                | Some (Vptr b ofs) => Some (b, ofs, Full)
+                | _ => None
+                end
+            | Eloc b ofs bf _ => Some (b, ofs, bf)
+            | _ => None
+            end
+          for
+          pure_rval) qread
+       with
+       | Some (Vptr b ofs) => Some (b, ofs, Full)
+       | _ => None
+       end
+     with
+     | Some (b, ofs, bf) =>
+         match do_deref_loc QE.ge quiet_world qtype m b ofs bf with
+         | Some (_, _, v) => Some v
+         | None => None
+         end
+     | None => None
+     end
+    else None)
+ with
+ | Some (Vptr b ofs) =>
+     match typeof (Evalof (Ederef qread qtype) qtype) with
+     | Tstruct sid _ =>
+         match QE.ge ! sid with
+         | Some co =>
+             match field_offset QE.ge (field_id i) (co_members co) with
+             | OK (delta, bf) =>
+                 Some (b, Ptrofs.add ofs (Ptrofs.repr delta), bf)
+             | Error _ => None
+             end
+         | None => None
+         end
+     | Tunion sid _ =>
+         match QE.ge ! sid with
+         | Some co =>
+             match union_field_offset QE.ge (field_id i) (co_members co) with
+             | OK (delta, bf) =>
+                 Some (b, Ptrofs.add ofs (Ptrofs.repr delta), bf)
+             | Error _ => None
+             end
+         | None => None
+         end
+     | _ => None
+     end
+ | _ => None
+ end = Some (b, Ptrofs.add p (Ptrofs.repr (4 * Z.of_nat i)), Full))

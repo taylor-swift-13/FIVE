@@ -1,0 +1,332 @@
+FILE paparazzi/models/float_mat_inv_2d/rocq/support/Closure.v
+From Stdlib Require Import List Bool Lia Arith.
+From compcert Require Import AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Cexec Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FivePprzFloatMatInv2d Require Import Source Execution.
+From FiveGuidanceSemantics Require Import SemanticsSupport SourceClosure WeightedTermination SourceTermination TableSupport.
+Import ListNotations.
+
+Definition call_weight(_:type):nat := 10.
+Definition allowed := TableSupport.allowed Source.global_definitions.
+Definition budget := SourceTermination.static_budget call_weight.
+Definition ge := Csem.globalenv Source.prog.
+Local Notation CE := (SourceClosure.core_expr ge allowed budget).
+Local Notation CS := (SourceClosure.core_stmt ge allowed budget).
+Local Notation SS := (SourceClosure.source_state ge allowed budget).
+
+Definition check_global := TableSupport.check_global call_weight.
+Lemma function_in_global:forall v fd,Genv.find_funct ge v=Some fd -> exists id,In(id,Gfun fd)Source.global_definitions.
+Proof. intros;exact(TableSupport.global_function_in Source.prog _ _ H). Qed.
+Lemma checked_float_table:
+ forallb(check_global(Tfunction[tfloat]tfloat cc_default)tfloat) Source.global_definitions=true.
+Proof. vm_compute;reflexivity. Qed.
+Lemma float_call_closed:
+ SourceClosure.valid_call ge allowed budget (Tfunction [tfloat] tfloat cc_default) tfloat.
+Proof. apply(TableSupport.checked_call_closed ge Source.global_definitions call_weight function_in_global);exact checked_float_table. Qed.
+Ltac build_core :=
+ repeat match goal with
+ | |- _ /\ _ => split
+ | |- True => exact I end;
+ try reflexivity; try exact float_call_closed.
+Lemma entry_body_core:CS(fn_body Source.f_float_mat_inv_2d).
+Proof. cbn [fn_body CS Source.f_float_mat_inv_2d SourceClosure.core_stmt SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];build_core. Qed.
+Lemma internal_body:forall f,allowed(Internal f) -> CS(fn_body f).
+Proof.
+ intros f [id IN].
+ pose proof(internal_functions_in _ _ _ IN) as IF.
+ change (In f [Source.f_float_mat_inv_2d]) in IF.
+ destruct IF as [EQ|IF];try contradiction;subst f;apply entry_body_core.
+Qed.
+Lemma external_supported:forall ef args ret cc,
+ allowed(External ef args ret cc) -> executable_builtin ef=true.
+Proof. auto. Qed.
+
+Theorem entry_source:forall args m,SS(Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists Source._float_mat_inv_2d.
+ cbn [Source.global_definitions In].
+ repeat first [left;reflexivity|right].
+Qed.
+Theorem source_step_invariant:forall s t s',SS s -> Csem.step ge s t s' -> t=E0 /\ SS s'.
+Proof. exact(SourceClosure.source_step_invariant ge allowed budget internal_body external_supported). Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(Execution.entry args m).
+Proof. intros;apply(SourceTermination.source_all_successors_accessible ge allowed call_weight internal_body external_supported);apply entry_source. Qed.
+Theorem one_step_correspondence:forall cb asm w s t s',SS s ->
+ ((exists rule,In(TR rule t s')(Cexec.do_step ge cb asm w s)) <-> Csem.step ge s t s').
+Proof. exact(SourceClosure.source_do_step_exact ge allowed budget internal_body external_supported). Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions one_step_correspondence.
+
+
+Definition closed_step := Execution.model_step Execution.no_external Execution.no_external Execution.quiet_world.
+Theorem source_reachable:forall args m t reached,
+ star Csem.step ge(Execution.entry args m)t reached -> SS reached.
+Proof.
+ intros args m t reached PATH.
+ pose proof(entry_source args m) as INIT.
+ induction PATH;auto;apply IHPATH;exact(proj2(source_step_invariant _ _ _ INIT H)).
+Qed.
+Theorem whole_execution_correspondence:forall args m t final,
+ star closed_step tt(Execution.entry args m)t final <->
+ star Csem.step ge(Execution.entry args m)t final.
+Proof.
+ intros args m t final;split;intro PATH;
+ pose proof(entry_source args m) as INIT;
+ revert INIT;induction PATH;intros INV;[constructor| |constructor|].
+ - pose proof(proj1(one_step_correspondence Execution.no_external Execution.no_external Execution.quiet_world _ _ _ INV)H)as STEP.
+   eapply star_step;[exact STEP|apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV STEP))|assumption].
+ - eapply star_step.
+   + apply(proj2(one_step_correspondence Execution.no_external Execution.no_external Execution.quiet_world _ _ _ INV));exact H.
+   + apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV H)).
+   + assumption.
+Qed.
+Theorem invalid_operation_correspondence:forall args m t reached,
+ star Csem.step ge(Execution.entry args m)t reached ->
+ (Execution.source_error reached <->
+ ~Execution.normal_return reached /\ nostep closed_step tt reached).
+Proof.
+ intros args m t reached PATH.
+ pose proof(source_reachable _ _ _ _ PATH)as INV.
+ unfold Execution.source_error;split;intros[N STOP];split;auto;intros tr nxt STEP;apply(STOP tr nxt).
+ - apply(proj1(one_step_correspondence Execution.no_external Execution.no_external Execution.quiet_world _ _ _ INV));exact STEP.
+ - apply(proj2(one_step_correspondence Execution.no_external Execution.no_external Execution.quiet_world _ _ _ INV));exact STEP.
+Qed.
+Theorem normal_result_memory_correspondence:forall v m b ofs n,
+ Execution.normal_return(Returnstate v Kstop m) /\
+ Execution.observe_bytes m b ofs n=Mem.loadbytes m b ofs n.
+Proof. intros;split;[exists v,m;reflexivity|reflexivity]. Qed.
+Print Assumptions whole_execution_correspondence.
+Print Assumptions invalid_operation_correspondence.
+
+Print Assumptions entry_source.
+
+Print Assumptions source_step_invariant.
+
+Print Assumptions source_reachable.
+
+Print Assumptions normal_result_memory_correspondence.
+
+FILE paparazzi/models/float_mat_inv_2d/rocq/support/Contract.v
+From Stdlib Require Import List ZArith.
+From compcert Require Import Integers Floats AST Values Memory Memdata Csem Smallstep.
+From FiveMatInv3Case Require Import MatrixMemory.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition Det(f:Z->float32):float32 := Float32.sub(Float32.mul(f 0)(f 3))(Float32.mul(f 1)(f 2)).
+Definition Reject(f:Z->float32):bool := Float.cmp Clt(Float.of_single(Float32.abs(Det f)))(Float.of_bits(Int64.repr 4547007122018943789)).
+Definition Result(f:Z->float32):val := Vint(if Reject f then Int.one else Int.zero).
+Definition Output(f:Z->float32)(i:Z):float32 :=
+ if Z.eq_dec i 0 then Float32.div(f 3)(Det f) else
+ if Z.eq_dec i 1 then Float32.div(Float32.neg(f 1))(Det f) else
+ if Z.eq_dec i 2 then Float32.div(Float32.neg(f 2))(Det f) else Float32.div(f 0)(Det f).
+Definition Outputs(f:Z->float32):list(Z*float32):=[(0,Output f 0);(1,Output f 1);(2,Output f 2);(3,Output f 3)].
+Definition Args(bo bi:block)(po pi:ptrofs):list val := [Vptr bo po;Vptr bi pi].
+Definition Inputs(m:mem)(bo bi:block)(po pi:ptrofs)(f:Z->float32):Prop :=
+ bo<>bi /\ WriteRegion m bo po 4 /\ Reads m bi pi 4 f.
+Definition Precondition(args:list val)(m:mem):Prop := exists bo bi po pi f,args=Args bo bi po pi /\ Inputs m bo bi po pi f.
+Definition Frame(m mf:mem)(bo:block)(po:ptrofs):Prop := forall b z n,Mem.valid_block m b->
+ b<>bo \/ z+n<=Ptrofs.unsigned po \/ Ptrofs.unsigned po+16<=z ->Mem.loadbytes mf b z n=Mem.loadbytes m b z n.
+Definition Encoded(f:Z->float32):list memval :=
+ encode_val Mfloat32(Vsingle(Output f 0))++encode_val Mfloat32(Vsingle(Output f 1))++
+ encode_val Mfloat32(Vsingle(Output f 2))++encode_val Mfloat32(Vsingle(Output f 3)).
+Definition Post(m mf:mem)(bo bi:block)(po pi:ptrofs)(f:Z->float32):Prop :=
+ WriteRegion mf bo po 4 /\ Reads mf bi pi 4 f /\ Frame m mf bo po /\
+ (forall b,Mem.valid_block m b->Mem.valid_block mf b) /\
+ (Mem.loadbytes mf bo(Ptrofs.unsigned po)16=
+ if Reject f then Mem.loadbytes m bo(Ptrofs.unsigned po)16 else Some(Encoded f)) /\
+ (forall ch b z perm,Mem.valid_block m b->Mem.valid_access m ch b z perm->Mem.valid_access mf ch b z perm).
+
+FILE paparazzi/models/float_mat_inv_2d/rocq/support/Certificates.v
+From Stdlib Require Import List Classical String.
+From compcert Require Import Coqlib AST Values Memory Events Globalenvs Determinism Ctypes Csyntax Csem Cexec Smallstep.
+From FiveGuidanceSemantics Require Import SemanticsSupport.
+From FiveShared.verification Require Import Obligations.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress CallfreeExecution PhaseComposition BlockExecution.
+Definition Defined(ge:genv)(v:val)(mf:mem)(s:Csem.state):Prop := normal_state s=true /\ call_names s /\ state_eval ge s=Some(v,mf).
+Lemma defined_certificate:forall ge v mf,certificate ge(Defined ge v mf)(Returnstate v Kstop mf).
+Proof. intros ge v mf;split.
+ - intros s[N[CN EV]].
+   destruct(invariant_progress ge s ltac:(split;[exact N|];split;[exact CN|];exists(v,mf);exact EV))as[[vr[mr EQ]]|[t[next ST]]].
+   + subst s;cbn[state_eval]in EV;inversion EV;left;reflexivity.
+   + right;exists t,next;split;auto;destruct(normal_step_forward ge s t next(v,mf)N EV ST)as[NN EN];unfold Defined;split;[exact NN|];split;[exact(normal_step_names ge s t next N CN ST)|exact EN].
+ - intros s t next[N[CN EV]]NF ST;destruct(normal_step_forward ge s t next(v,mf)N EV ST)as[NN EN];unfold Defined;split;[exact NN|];split;[exact(normal_step_names ge s t next N CN ST)|exact EN].
+Qed.
+Lemma join_certificate:forall ge P Q middle target,certificate ge P middle->certificate ge Q target->Q middle->certificate ge(fun s=>P s\/Q s)target.
+Proof. intros ge P Q middle target[PP PC][QP QC]QI;split.
+ - intros s[PS|QS].
+   + destruct(PP s PS)as[EQ|[t[next[ST PN]]]];[subst s;destruct(QP middle QI)as[EQ|[t[next[ST QN]]]]|];eauto 8.
+   + destruct(QP s QS)as[EQ|[t[next[ST QN]]]];eauto 8.
+ - intros s t next[PS|QS]NF ST.
+   + destruct(classic(s=middle))as[EQ|NE];[subst s;right;eapply QC;eauto|left;eapply PC;eauto].
+   + right;eapply QC;eauto.
+Qed.
+Lemma prepend_certificate:forall ge P initial middle target,unique_transition ge initial middle->certificate ge P target->P middle->certificate ge(fun s=>s=initial\/P s)target.
+Proof. intros ge P initial middle target[ST UNIQUE][PP PC]PI;split.
+ - intros s[EQ|PS];[subst s;right;exists E0,middle;auto|destruct(PP s PS)as[EQ|[t[next[STEP PN]]]];eauto 8].
+ - intros s t next[EQ|PS]NF STEP;[subst s;destruct(UNIQUE t next STEP)as[TT EQ];subst next;auto|right;eapply PC;eauto].
+Qed.
+Lemma accessible_certificate_reaches:forall ge P target initial,certificate ge P target->P initial->Acc(successor ge)initial->exists t,star Csem.step ge initial t target.
+Proof. intros ge P target initial CERT PI ACC;revert PI;induction ACC as[s ACC IH];intros PI.
+ destruct(proj1 CERT s PI)as[EQ|[tr[next[ST PN]]]];[subst s;exists E0;constructor|].
+ destruct(IH next ltac:(exists tr;exact ST)PN)as[t PATH];exists(tr**t);eapply star_step;eauto. Qed.
+Lemma certificate_safety:forall ge P v mf initial,certificate ge P(Returnstate v Kstop mf)->P initial->no_error ge initial.
+Proof. intros ge P v mf initial CERT PI t reached PATH[NR STOP].
+ destruct(certificate_no_error ge P(Returnstate v Kstop mf)initial CERT PI(return_stop_nostep ge v mf)t reached PATH)as[EQ|[tr[next ST]]].
+ - subst reached;apply NR;exists v,mf;reflexivity.
+ - exact(STOP tr next ST). Qed.
+Print Assumptions defined_certificate.
+Print Assumptions accessible_certificate_reaches.
+
+Lemma seq_unique:forall ge f a b k e m,unique_transition ge(State f(Ssequence a b)k e m)(State f a(Kseq b k)e m).
+Proof. intros;split.
+ - right;constructor.
+ - intros t next[ES|SS];[inversion ES|inversion SS;subst;repeat match goal with H:_\/_ |- _=>destruct H end;try discriminate;cbn[is_call_cont]in *;try contradiction;split;reflexivity]. Qed.
+Lemma skipseq_unique:forall ge f a k e m,unique_transition ge(State f Sskip(Kseq a k)e m)(State f a k e m).
+Proof. intros;split.
+ - right;constructor.
+ - intros t next[ES|SS];[inversion ES|inversion SS;subst;repeat match goal with H:_\/_ |- _=>destruct H end;try discriminate;cbn[is_call_cont]in *;try contradiction;split;reflexivity]. Qed.
+Lemma if_unique:forall ge f a yes no k e m,unique_transition ge(State f(Sifthenelse a yes no)k e m)(ExprState f a(Kifthenelse yes no k)e m).
+Proof. intros;split.
+ - right;constructor.
+ - intros t next[ES|SS];[inversion ES|inversion SS;subst;repeat match goal with H:_\/_ |- _=>destruct H end;try discriminate;cbn[is_call_cont]in *;try contradiction;split;reflexivity]. Qed.
+Definition null_external (_:string)(_:signature)(_:Senv.t)(_:world)(_:list val)(_:mem):option(world*trace*val*mem):=None.
+Lemma internal_unique:forall ge f args m e ma mb,
+ list_norepet(var_names(fn_params f)++var_names(fn_vars f))->
+ Cexec.do_alloc_variables ge empty_env m(fn_params f++fn_vars f)=(e,ma)->
+ Cexec.sem_bind_parameters ge PureDenotation.quiet_world e ma(fn_params f)args=Some mb->
+ unique_transition ge(Callstate(Internal f)args Kstop m)(State f(fn_body f)Kstop e mb).
+Proof. intros ge f args m e ma mb ND ALLOC BIND.
+ assert(AN:Cexec.do_step ge null_external null_external PureDenotation.quiet_world(Callstate(Internal f)args Kstop m)=
+ (TR "step_internal_function" E0(State f(fn_body f)Kstop e mb)::nil)).
+ { cbn[Cexec.do_step];destruct(list_norepet_dec ident_eq(var_names(fn_params f)++var_names(fn_vars f)))as[YES|NO];[rewrite ALLOC,BIND;reflexivity|contradiction]. }
+ split.
+ - eapply supported_nonstuck_transition;[exact I|rewrite AN;left;reflexivity|discriminate].
+ - intros t next STEP;assert(TT:t=E0)by(destruct STEP as[ES|SS];inversion ES||inversion SS;auto);subst t.
+   destruct(pure_do_step_complete ge null_external null_external PureDenotation.quiet_world(Callstate(Internal f)args Kstop m)E0 next PureDenotation.quiet_world I(possible_trace_nil _)STEP)as[rule IN].
+   rewrite AN in IN;destruct IN as[EQ|BAD];[inversion EQ;auto|contradiction].
+Qed.
+
+FILE paparazzi/models/gh_update_ref_from_speed_sp/rocq/no_error/attempts/002/Proof.v
+From FiveGhSpeedNoError Require Import Spec.
+From FiveGuidanceAllOrder Require Import Unconditional.
+Theorem no_error:Spec.Goal.
+Proof. intros s sp m bg src o INIT;exact(proj1(speed_safe_termination s sp m bg src o INIT)). Qed.
+Print Assumptions no_error.
+
+FILE paparazzi/models/gh_update_ref_from_speed_sp/rocq/termination/attempts/001/Proof.v
+From FiveGhSpeedTermination Require Import Spec.
+From FiveGuidanceSemantics Require Import SpeedSource.
+Theorem termination:Spec.Goal.
+Proof. exact SpeedSource.all_successor_termination. Qed.
+Print Assumptions termination.
+
+FILE paparazzi/models/gh_update_ref_from_speed_sp/rocq/no_error/problem/Spec.v
+From Stdlib Require Import List.
+From compcert Require Import Values Memory Csem.
+From FiveShared.verification Require Import Obligations.
+From FivePaparazziState Require Import State.
+From FiveGuidanceEntry Require Import Entry.
+From FiveGuidanceMode Require Import Spec.
+Require FiveGhSpeed.Execution.
+Import ListNotations.
+Definition Goal:Prop:=forall s sp m bg src o,
+ speed_initial s sp m bg src o ->no_error FiveGhSpeed.Execution.ge(FiveGhSpeed.Execution.entry[Vptr src o]m).
+
+FILE examples/models/sum3/rocq/termination/attempts/001/Proof.v
+From Stdlib Require Import List Arith Lia Wellfounded.
+From compcert Require Import Values Memory Events Ctypes Csyntax Csem Smallstep.
+From FiveSum3 Require Import Source.
+From FiveSum3Proof Require Import SourceInvariant TerminationSpec.
+From FiveShared.verification Require Import Obligations.
+Import ListNotations.
+
+Fixpoint expression_rank (a:expr) : nat :=
+ match a with
+ | Eval _ _ | Eloc _ _ _ _ => 0
+ | Evar _ _ => 1
+ | Evalof a _ | Efield a _ _ | Ederef a _ | Eaddrof a _
+ | Eunop _ a _ | Ecast a _ | Eparen a _ _ => S(expression_rank a)
+ | Ebinop _ a b _ | Eassign a b _ => S(expression_rank a + expression_rank b)
+ | _ => 0
+ end.
+Fixpoint statement_rank (s:statement) : nat :=
+ match s with
+ | Sskip | Sreturn None => 1
+ | Sdo a | Sreturn(Some a) => expression_rank a + 4
+ | Ssequence s1 s2 => statement_rank s1 + statement_rank s2 + 2
+ | _ => 0
+ end.
+Fixpoint continuation_rank (k:cont) : nat :=
+ match k with
+ | Kseq s k => statement_rank s + continuation_rank k + 1
+ | Kdo k | Kreturn k => continuation_rank k + 2
+ | _ => 0
+ end.
+Definition state_rank (s:Csem.state) : nat :=
+ match s with
+ | State _ stmt k _ _ => statement_rank stmt + continuation_rank k + 1
+ | ExprState _ a k _ _ => expression_rank a + continuation_rank k + 1
+ | Callstate (Internal f) _ _ _ => statement_rank(fn_body f)+2
+ | _ => 0
+ end.
+
+Lemma rank_lred : forall ge e a m a' m',
+ core_expr a=true -> lred ge e a m a' m' -> expression_rank a' < expression_rank a.
+Proof. intros; inversion H0; subst; simpl in *; lia. Qed.
+Lemma rank_rred : forall ge a m t a' m',
+ core_expr a=true -> rred ge a m t a' m' -> expression_rank a' < expression_rank a.
+Proof. intros; inversion H0; subst; simpl in *; core_unpack; try discriminate; lia. Qed.
+Lemma rank_context : forall from to C, context from to C -> forall a b,
+ core_expr(C a)=true -> expression_rank b < expression_rank a ->
+ expression_rank(C b) < expression_rank(C a).
+Proof.
+ induction 1; simpl; intros; core_unpack; try discriminate; try lia;
+ match goal with IH:forall a b, _ |- _ => specialize(IH a b ltac:(assumption) ltac:(assumption));lia end.
+Qed.
+Lemma core_call_stop : forall k, core_cont k=true -> call_cont k=Kstop.
+Proof. induction k; simpl; intros; core_unpack; try discriminate; auto. Qed.
+
+Lemma estep_rank : forall ge s t s', source_state s -> estep ge s t s' ->
+ state_rank s' < state_rank s.
+Proof.
+ intros ge s t s' INV STEP; inversion STEP; subst; simpl in INV;
+ destruct INV as [HF [HA HK]]; simpl [state_rank].
+ - pose proof(rank_lred _ _ _ _ _ _ (core_context_hole _ _ _ H0 _ HA) H) as D.
+   pose proof(rank_context _ _ _ H0 _ _ HA D); lia.
+ - pose proof(rank_rred _ _ _ _ _ _ (core_context_hole _ _ _ H0 _ HA) H) as D.
+   pose proof(rank_context _ _ _ H0 _ _ HA D); lia.
+ - exfalso; eapply core_no_callred; [exact(core_context_hole _ _ _ H0 _ HA)|exact H].
+ - lia.
+Qed.
+Lemma sstep_rank : forall ge s t s', source_state s -> sstep ge s t s' ->
+ state_rank s' < state_rank s.
+Proof.
+ intros ge s t s' INV STEP; inversion STEP; subst; simpl in INV;
+ repeat match goal with H:_ /\ _ |- _ => destruct H end;
+ core_unpack; try discriminate; simpl [state_rank statement_rank continuation_rank]; try lia.
+ subst k; simpl; lia.
+Qed.
+
+Theorem source_accessible : forall s, source_state s ->
+ Acc (successor sum3_ge) s.
+Proof.
+ apply (well_founded_induction (well_founded_ltof _ state_rank)
+   (fun s => source_state s -> Acc (successor sum3_ge) s)).
+ intros s IH SRC. constructor. intros next [t STEP].
+ apply IH.
+ - unfold ltof. destruct STEP as [ES|SS]; eauto using estep_rank,sstep_rank.
+ - exact(proj2(source_step_invariant _ _ _ _ SRC STEP)).
+Qed.
+
+Theorem generated_termination_goal : TerminationSpec.Goal.
+Proof.
+ unfold TerminationSpec.Goal, FiveSum3.proof.Obligations.termination_goal,
+   FiveShared.verification.Obligations.terminates.
+ intros args m PRE. apply source_accessible.
+ split; reflexivity.
+Qed.
+Print Assumptions generated_termination_goal.
+
+SUPPORT_CANDIDATES

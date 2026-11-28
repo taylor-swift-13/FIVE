@@ -1,0 +1,134 @@
+FILE paparazzi/relations/trig_plain_compressed_12/support/LowDispatcher.v
+From Stdlib Require Import Bool List ZArith Lia.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy Smallstep.
+Require PprzTrigLow.Source PprzTrigLow.Execution.
+From PprzTrigRelationSupport Require Import PlainCore PlainBody PlainEntry LowDecoder LowEntry MachineData Total CallOne.
+From PprzTrigInitSupport Require Import Control.
+Import ListNotations Csyntaxdefs.CsyntaxNotations.
+Local Open Scope Z_scope.
+Definition dispatcher:=PprzTrigLow.Source.f_pprz_trig_int_f.
+Lemma source_function_link : forall (p:Csyntax.program) id target,
+ (AST.prog_defmap p)!id=Some(Gfun(Internal target)) ->
+ exists b,Genv.find_symbol(Csem.globalenv p)id=Some b /\
+ Genv.find_funct(Csem.globalenv p)(Vptr b Ptrofs.zero)=Some(Internal target).
+Proof.
+ intros p id target DEF;apply Genv.find_def_symbol in DEF;destruct DEF as[b[SYM D]].
+ exists b;split;[exact SYM|].
+ change(Genv.find_funct_ptr(Csem.globalenv p)b=Some(Internal target)).
+ apply Genv.find_funct_ptr_iff;exact D.
+Qed.
+Lemma decoder_link : exists b,
+ Genv.find_symbol PprzTrigLow.Execution.ge PprzTrigLow.Source._pprz_trig_int_12=Some b /\
+ Genv.find_funct PprzTrigLow.Execution.ge(Vptr b Ptrofs.zero)=Some(Internal decoder).
+Proof. apply(source_function_link PprzTrigLow.Source.prog PprzTrigLow.Source._pprz_trig_int_12 decoder);vm_compute;reflexivity. Qed.
+Lemma dispatcher_link : exists b,
+ Genv.find_symbol PprzTrigLow.Execution.ge PprzTrigLow.Source._pprz_trig_int_f=Some b /\
+ Genv.find_funct PprzTrigLow.Execution.ge(Vptr b Ptrofs.zero)=Some(Internal dispatcher).
+Proof. apply(source_function_link PprzTrigLow.Source.prog PprzTrigLow.Source._pprz_trig_int_f dispatcher);vm_compute;reflexivity. Qed.
+Local Opaque PprzTrigLow.Source.prog PprzTrigLow.Source.global_definitions.
+Lemma old_frame_weaken : forall P before after,
+ Mem.unchanged_on(old_blocks before)before after ->Mem.unchanged_on P before after.
+Proof. intros;eapply Mem.unchanged_on_implies;[exact H|intros;assumption]. Qed.
+Lemma angle_deref : forall ge m local a,Mem.load Mint32 m local 0=Some(Vint a) ->
+ Cexec.do_deref_loc ge Control.quiet tint m local Ptrofs.zero Full=Some(Control.quiet,E0,Vint a).
+Proof.
+ intros ge m local a LOAD.
+ cbn[Cexec.do_deref_loc tint access_mode type_is_volatile noattr Mem.loadv size_chunk].
+ rewrite Ptrofs.unsigned_zero;destruct(zle(0+4)Ptrofs.modulus);[rewrite LOAD;reflexivity|].
+ assert(PB:Ptrofs.modulus=18446744073709551616)by reflexivity;lia.
+Qed.
+Theorem dispatcher_entry_total : forall (ge:Csem.genv)Q kont m bb a funblock,
+ 0<=Int.signed a<6434 ->Genv.find_symbol ge PprzTrigLow.Source._data_buf_12=Some bb ->buffer_loads m bb ->
+ Genv.find_symbol ge PprzTrigLow.Source._pprz_trig_int_12=Some funblock ->
+ Genv.find_funct ge(Vptr funblock Ptrofs.zero)=Some(Internal decoder) ->
+ (forall final,Mem.unchanged_on(old_blocks m)m final ->
+  total ge Q(Returnstate(Vint(machine_lookup a))(call_cont kont)final)) ->
+ total ge Q(Callstate(Internal dispatcher)[Vint a]kont m).
+Proof.
+ intros ge Q kont m bb a funblock B SYM BYTES LINK FUN END.
+ assert(BVALID:Mem.valid_block m bb).
+ { eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;
+   [eapply Mem.load_valid_access;apply(BYTES 0);lia|constructor]. }
+ destruct(Mem.alloc m 0 4)as[m1 local]eqn:ALLOC.
+ assert(FRESH:~Mem.valid_block m local)by(eapply Mem.fresh_block_alloc;eauto).
+ assert(VAF:Mem.valid_access m1 Mint32 local 0 Freeable).
+ { eapply Mem.valid_access_alloc_same;[
+FILE paparazzi/relations/trig_plain_compressed_12/support/ModelIdentity.v
+From compcert Require Import Ctypes Csem.
+Require PprzTrigInit.Source PprzTrigLow.Source PprzTrigInit.Execution PprzTrigLow.Execution.
+Lemma compressed_program_identical : PprzTrigInit.Source.prog=PprzTrigLow.Source.prog.
+Proof. reflexivity. Qed.
+Lemma compressed_ge_identical : PprzTrigInit.Execution.ge=PprzTrigLow.Execution.ge.
+Proof. reflexivity. Qed.
+
+FILE paparazzi/relations/trig_plain_compressed_12/attempts/001/check.py
+#!/usr/bin/env python3
+from pathlib import Path
+import runpy
+root=next(p for p in Path(__file__).resolve().parents if (p/"scripts/env.sh").is_file())
+runpy.run_path(str(root/"paparazzi/relations/trig_plain_compressed_12/evidence/replay.py"))["run"]('PprzTrigRelationProof.Proof')
+
+FILE paparazzi/relations/pid_total_tilt/support/AttitudeEntry.v
+From Stdlib Require Import List ZArith Lia Bool.
+From compcert Require Import Coqlib Errors Maps AST Archi Integers Values Memory Memdata Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy Smallstep.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From FiveGuidanceEntry Require Import BigstepSupport EffectfulSupport FunctionAllocation StackCleanup.
+From PprzTrigRelationSupport Require Import PureEval PureProgress.
+From PidTiltAttitude Require Import Source Execution.
+From PidTotalTiltSupport Require Import AttitudeInitialMemory.
+Import ListNotations.
+Open Scope Z_scope.
+Local Transparent Archi.ptr64.
+Module A:=PidTiltAttitude.Source.
+Module X:=PidTiltAttitude.Execution.
+Local Transparent A.prog.
+
+Definition eu_ty := Tstruct A._Int32Eulers noattr.
+Definition sp_ty := Tstruct A._StabilizationSetpoint noattr.
+Definition sp_union_ty := Tunion A.__224 noattr.
+Definition ltp_ty := Tstruct A.__225 noattr.
+Definition vec_ty := Tstruct A._Int32Vect2 noattr.
+Definition struct_cc := {|cc_vararg:=None;cc_unproto:=false;cc_structret:=true|}.
+Definition rotate_ty := Tfunction[tptr eu_ty;tptr vec_ty;tint]tvoid struct_cc.
+Definition sp_read := Evalof(Evar A._sp(tptr sp_ty))(tptr sp_ty).
+Definition out_read := Evalof(Evar A.__res(tptr eu_ty))(tptr eu_ty).
+Definition sp_value := Evalof(Ederef sp_read sp_ty)sp_ty.
+Definition sp_tag := Evalof(Efield sp_value A._type tint)tint.
+Definition sp_format := Evalof(Efield sp_value A._format tint)tint.
+Definition tag_test(n:Z) := Ebinop Oeq sp_tag(Eval(Vint(Int.repr n))tint)tint.
+Definition format_test := Ebinop Oeq sp_format(Eval(Vint Int.zero)tint)tint.
+Definition sp_union := Evalof(Efield sp_value A._sp sp_union_ty)sp_union_ty.
+Definition sp_ltp := Evalof(Efield sp_union A._ltp_i ltp_ty)ltp_ty.
+Definition vector_ptr := Eaddrof(Efield sp_ltp A._vect vec_ty)(tptr vec_ty).
+Definition heading_read := Evalof(Efield sp_ltp A._heading tint)tint.
+Definition rotate_rf := Evalof(Evar A._stab_sp_rotate_i rotate_ty)rotate_ty.
+Definition result_ptr := Eaddrof(Evar A.__res__2 eu_ty)(tptr eu_ty).
+Definition rotate_args := Econs result_ptr(Econs vector_ptr(Econs heading_read Enil)).
+Definition local_copy_lhs := Evar A._eulers__3 eu_ty.
+Definition local_copy_rhs := Evalof(Evar A.__res__2 eu_ty)eu_ty.
+Definition output_copy_lhs := Ederef out_read eu_ty.
+Definition output_copy_rhs := Evalof(Evar A._eulers__3 eu_ty)eu_ty.
+Definition ltp_selected :=
+ Ssequence(Sdo(Ecomma(Ecall rotate_rf rotate_args tvoid)
+   (Eassign local_copy_lhs local_copy_rhs eu_ty)eu_ty))
+ (Ssequence(Sdo(Eassign output_copy_lhs output_copy_rhs eu_ty))(Sreturn None)).
+Definition euler_branch :=
+ match fn_body A.f_stab_sp_to_eulers_i with Sifthenelse _ yes _=>yes|_=>Sskip end.
+Definition quat_branch :=
+ match fn_body A.f_stab_sp_to_eulers_i with Sifthenelse _ _(Sifthenelse _ yes _)=>yes|_=>Sskip end.
+Definition ltp_float_branch :=
+ match fn_body A.f_stab_sp_to_eulers_i with
+ Sifthenelse _ _(Sifthenelse _ _(Sifthenelse _(Sifthenelse _ _ no)_))=>no|_=>Sskip end.
+Definition fallback_branch :=
+ match fn_body A.f_stab_sp_to_eulers_i with
+ Sifthenelse _ _(Sifthenelse _ _(Sifthenelse _ _ no))=>no|_=>Sskip end.
+Lemma actual_entry_body_shape :
+ fn_body A.f_stab_sp_to_eulers_i =
+ Sifthenelse(tag_test 1)euler_branch
+ (Sifthenelse(Eseqor(tag_test 0)(tag_test 4)tint)quat_branch
+ (Sifthenelse(tag_test 2)(Sifthenelse format_test ltp_selected ltp_float_branch)fallback_branch)).
+Proof. reflexivity. Qed.
+
+Lemma ptr_read_value e m id ty local ptr :
+ e
+TRIG CHECKERS ['paparazzi/relations/trig_plain_compressed_12/attempts/001/check.py']

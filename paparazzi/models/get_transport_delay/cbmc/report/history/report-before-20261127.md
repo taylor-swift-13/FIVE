@@ -1,0 +1,3 @@
+# Original symbolic getter BMC
+
+Symbolic delay_samples0..20, write_index0..19;20 arbitrary initialized binary32 buffer values, NaN/Inf included; no read-index guard added. Unwind22 with unwinding assertions and original memory/pointer/bounds/signed arithmetic/division checks. {'SUCCESS': 24, 'FAILURE': 1} over 25 actual IDs. Original traces/guards retained. The original expression can compute signed remainder -1, then uint8 index255. Actual CompCert classification/replay must preserve that operation and genuine caller bounds; no new safety condition or changed modulo semantics is allowed. Independent Rocq proofs remain separate.

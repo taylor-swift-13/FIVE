@@ -1,0 +1,96 @@
+{
+  "schema": "five-case-manifest/1",
+  "case_id": "float_quat_derivative_lagrange",
+  "entry": "float_quat_derivative_lagrange",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "stages": {
+    "five-prepare": {
+      "status": "passed",
+      "inputs": [
+        {
+          "repository": "https://github.com/paparazzi/paparazzi",
+          "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+          "path": "sw/airborne/math/pprz_algebra_float.c",
+          "sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00",
+          "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.c"
+        },
+        {
+          "repository": "https://github.com/paparazzi/paparazzi",
+          "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+          "path": "sw/airborne/math/pprz_algebra_float.h",
+          "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+          "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.h"
+        },
+        {
+          "repository": "https://github.com/paparazzi/paparazzi",
+          "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+          "path": "sw/airborne/math/pprz_algebra.h",
+          "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+          "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra.h"
+        }
+      ],
+      "outputs": [
+        {
+          "role": "prepared_c",
+          "path": "prepare/source/float_quat_derivative_lagrange.c",
+          "sha256": "47faa9a29fac2f202c0d34734c4ce970efa839e16aa4ba80ec497f00ffe7733e"
+        },
+        {
+          "role": "bindings",
+          "path": "prepare/source/bindings.json",
+          "sha256": "aae54b856c450cc1f1cc31a496537856567d1137f5fb6cfa68fcccea9c4d77fc"
+        },
+        {
+          "role": "prepared_types",
+          "path": "prepare/source/quat_types.h",
+          "sha256": "2772546f73092c97e76ed5997e17289de3913239b68bf8656888146fe0df146f"
+        },
+        {
+          "role": "software_sqrt",
+          "path": "prepare/source/five_sqrtf.c",
+          "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+        },
+        {
+          "role": "target_integer_header",
+          "path": "prepare/source/stdint.h",
+          "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817"
+        },
+        {
+          "role": "source_extraction",
+          "path": "prepare/extraction.json",
+          "sha256": "2f855b7c62fcb27dd04d1ec1257971f1eb0f281ef8fe77f3739433efc7724271"
+        },
+        {
+          "role": "verification_request",
+          "path": "prepare/verification-request.json",
+          "sha256": "b44a805078d9bedc3b154ee31d44cdb7a22a20d4f557c0f9a803a88b125f7eaa"
+        }
+      ],
+      "checks": [
+        "Exact selected function/type/macro definitions and linkage",
+        "GCC C99 strict syntax",
+        "LP64 struct and IEEE sizes/layout assertions",
+        "Actual CompCert compilation"
+      ],
+      "limitations": [
+        "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+        "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+        "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+        "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+      ]
+    }
+  }
+}

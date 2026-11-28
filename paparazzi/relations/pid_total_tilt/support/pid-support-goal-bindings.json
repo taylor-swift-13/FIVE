@@ -1,0 +1,27 @@
+[
+  {
+    "requested_goal": "all_normal_axis_observations",
+    "theorem": "PidTotalTiltSupport.PIDSemantic.symmetric_axis_observation",
+    "expected_type": "forall axis m mf gh ret r kp ki ix,\n In axis[P._x;P._y] ->-4096<=r<=4096 ->0<=kp<=100 ->0<=ki<=100 ->\n SymmetricInput m gh ret r kp ki ix ->NormalCall gh ret true m mf ->\n PIDAxisObservation axis ret mf(positive_step r kp ki(Int.signed ix))\n (symmetric_command r kp ki(Int.signed ix))"
+  },
+  {
+    "requested_goal": "any_call_history_invariant",
+    "theorem": "PidTotalTiltSupport.PIDReachability.symmetric_calls_invariant",
+    "expected_type": "forall r kp ki gh ret n m mf,\n 0<=r<=4096 ->0<=kp<=100 ->0<=ki<=100 ->PrivateBlocks gh ret ->\n SymmetricInput m gh ret r kp ki Int.zero ->Mem.range_perm m gh 0 84 Cur Writable ->\n RepeatedCalls gh ret n m mf ->\n exists iy,SymmetricInput mf gh ret r kp ki iy /\\Mem.range_perm mf gh 0 84 Cur Writable /\\\n Int.signed iy=integral_after n r kp ki"
+  },
+  {
+    "requested_goal": "arbitrary_horizon_execution",
+    "theorem": "PidTotalTiltSupport.PIDReachability.symmetric_calls_exist",
+    "expected_type": "forall r kp ki gh ret,\n 0<=r<=4096 ->0<=kp<=100 ->0<=ki<=100 ->PrivateBlocks gh ret ->\n forall n m ix,SymmetricInput m gh ret r kp ki ix ->Mem.range_perm m gh 0 84 Cur Writable ->\n exists mf iy,RepeatedCalls gh ret n m mf /\\SymmetricInput mf gh ret r kp ki iy /\\\n Mem.range_perm mf gh 0 84 Cur Writable"
+  },
+  {
+    "requested_goal": "symbolic_reachable_family",
+    "theorem": "PidTotalTiltSupport.PIDReachability.symbolic_reachable_observation",
+    "expected_type": "forall r kp ki n,\n 0<=r<=4096 ->0<=kp<=100 ->0<=ki<=100 ->\n exists gh ret m a mf ix,\n SymmetricInput m gh ret r kp ki Int.zero /\\\n RepeatedCalls gh ret n m a /\\SymmetricInput a gh ret r kp ki ix /\\\n Int.signed ix=integral_after n r kp ki /\\\n NormalCall gh ret true a mf /\\RepeatedCalls gh ret(S n)m mf /\\OrientationReady mf /\\\n (forall axis,In axis[P._x;P._y] ->\n PIDAxisObservation axis ret mf(integral_after(S n)r kp ki)(command_after(S n)r kp ki))"
+  },
+  {
+    "requested_goal": "reachable_joint_saturation",
+    "theorem": "PidTotalTiltSupport.PIDReachability.reachable_joint_saturation",
+    "expected_type": "exists gh ret m mf,\n SymmetricInput m gh ret 2048 64 1 Int.zero /\\\n RepeatedCalls gh ret 45728 m mf /\\OrientationReady mf /\\\n (forall axis,In axis[P._x;P._y] ->PIDAxisObservation axis ret mf integral_limit 2858)"
+  }
+]

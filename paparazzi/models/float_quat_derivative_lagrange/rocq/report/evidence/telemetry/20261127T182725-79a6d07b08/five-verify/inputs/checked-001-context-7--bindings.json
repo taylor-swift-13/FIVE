@@ -1,0 +1,124 @@
+{
+  "schema": "five-source-bindings/1",
+  "entry": "float_quat_derivative_lagrange",
+  "entry_signature": "void float_quat_derivative_lagrange(struct FloatQuat *qd, const struct FloatRates *r, const struct FloatQuat *q)",
+  "source": "prepare/source/float_quat_derivative_lagrange.c",
+  "sha256": "47faa9a29fac2f202c0d34734c4ce970efa839e16aa4ba80ec497f00ffe7733e",
+  "original_sources": [
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "sw/airborne/math/pprz_algebra_float.c",
+      "sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00",
+      "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.c"
+    },
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.h"
+    },
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra.h"
+    }
+  ],
+  "prepared_source": {
+    "path": "prepare/source/float_quat_derivative_lagrange.c",
+    "sha256": "47faa9a29fac2f202c0d34734c4ce970efa839e16aa4ba80ec497f00ffe7733e"
+  },
+  "dependencies": [
+    {
+      "path": "prepare/source/quat_types.h",
+      "sha256": "2772546f73092c97e76ed5997e17289de3913239b68bf8656888146fe0df146f",
+      "role": "Exact selected FloatQuat/FloatRates/SQUARE"
+    },
+    {
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "role": "Unchanged explicit software sqrt binding"
+    },
+    {
+      "path": "prepare/source/stdint.h",
+      "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817",
+      "role": "Fixed LP64 integer types for software sqrt"
+    }
+  ],
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "preprocessor_arguments": [
+    "-Iprepare/source"
+  ],
+  "compilation_options": {
+    "gcc": [
+      "-std=c99",
+      "-m64",
+      "-fno-fast-math",
+      "-ffp-contract=off"
+    ],
+    "compcert": [
+      "-O0"
+    ],
+    "source_semantics": "No fast-math, reassociation or replacement of float division by reciprocal multiplication."
+  },
+  "external_call_bindings": [
+    {
+      "original": "sqrtf",
+      "actual": "five_sqrtf",
+      "kind": "explicit fixed internal C implementation",
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "provenance": {
+        "repository": "https://github.com/taylor-swift-13/FIVE",
+        "source_path": "paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c",
+        "source_commit": "93a135b3ca7d1c256931a20a242d9872437181a5",
+        "source_git_blob": "f849fe325554b32f74bfff3719bab8b5200c8094"
+      },
+      "implementation_verified": false,
+      "correspondence": "No original-libm/IEEE correct-rounding equivalence theorem is claimed. The same actual prepared C must feed CBMC and CompCert."
+    }
+  ],
+  "call_closure": {
+    "entry": "float_quat_derivative_lagrange",
+    "function_definitions": [
+      "float_quat_derivative_lagrange",
+      "float_quat_norm",
+      "five_sqrtf"
+    ],
+    "external_calls_after_preparation": [],
+    "function_pointers": [],
+    "globals": [],
+    "runtime_branches": "All concrete software sqrt branches retained; derivative sequential writes unchanged.",
+    "complete_for_selected_binding": true
+  },
+  "external_environment": [],
+  "input_restrictions_added": [],
+  "unresolved_dependencies": [],
+  "extraction": {
+    "path": "prepare/extraction.json",
+    "sha256": "2f855b7c62fcb27dd04d1ec1257971f1eb0f281ef8fe77f3739433efc7724271"
+  },
+  "correspondence_obligations": [
+    "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+    "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+    "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+    "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+  ]
+}

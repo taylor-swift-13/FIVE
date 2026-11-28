@@ -1,0 +1,395 @@
+TARGET ['paparazzi/relations/pid_position_translation/attempts/002/safety/TargetTermination.v', '_build/pid-ultra-cold-replays/20261117T163145081903/checked/paparazzi/relations/pid_position_translation/attempts/002/safety/TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/checked/target/TargetTermination.v', 'runs/20261126T085438-3550ff9cbd/five-rocq/evidence/checked/FivePIDTerminationSupport/TargetTermination.v', 'runs/20261126T034536-8935033a16/five-rocq/evidence/checked/FivePIDTerminationSupport/TargetTermination.v']
+FUNCTION_BODY_TEXT_IDENTICAL True
+FILE paparazzi/relations/guidance_mode/support/allorder/StandaloneCallShell.v
+Definition address_res(id:ident)(ty:type)(b:block)(stage:read_stage):expr :=
+ match stage with
+ | Rvar=>Eaddrof(Evar id ty)(tptr ty)
+ | Rloc=>Eaddrof(Eloc b Ptrofs.zero Full ty)(tptr ty)
+ | Rval=>Eval(Vptr b Ptrofs.zero)(tptr ty)end.
+Section CALL.
+Variable ge:genv.
+Variable e:env.
+Variable caller:function.
+Definition call_type:=Tfunction[tptr vectype]tvoid cc_default.
+Hypothesis function_global:e!ifunction=None.
+Hypothesis function_symbol:Genv.find_symbol ge ifunction=Some bfunction.
+Hypothesis vector_local:e!ivector=Some(bvector,vectype).
+Hypothesis callee_find:Genv.find_funct ge(Vptr bfunction Ptrofs.zero)=Some callee.
+Hypothesis callee_signature:type_of_fundef callee=call_type.
+Definition call_expr(rs ns:read_stage):expr :=
+ Ecall(read_res ifunction call_type bfunction(Vptr bfunction Ptrofs.zero)rs)
+ (Econs(address_res ivector vectype bvector ns)Enil)tvoid.
+Definition call_expr(rs ns:read_stage):expr :=
+ Ecall(read_res ifunction call_type bfunction(Vptr bfunction Ptrofs.zero)rs)
+ (Econs(address_res ivector vectype bvector ns)Enil)tvoid.
+Definition pre_state(rs ns:read_stage):Csem.state :=
+ ExprState caller(call_expr rs ns)(Kdo k)e m.
+Definition call_frame:cont:=Kcall caller e(fun x=>x)tvoid(Kdo k).
+Definition pre_or_call(s:Csem.state):Prop :=
+ (exists rs ns,s=pre_state rs ns) \/
+ s=Callstate callee[Vptr bvector Ptrofs.zero]call_frame m.
+Definition pre_state(rs ns:read_stage):Csem.state :=
+ ExprState caller(call_expr rs ns)(Kdo k)e m.
+Definition call_frame:cont:=Kcall caller e(fun x=>x)tvoid(Kdo k).
+Definition pre_or_call(s:Csem.state):Prop :=
+ (exists rs ns,s=pre_state rs ns) \/
+ s=Callstate callee[Vptr bvector Ptrofs.zero]call_frame m.
+Ltac close_state :=
+ split;[reflexivity|unfold pre_or_call;first[
+ left;first[
+Definition call_frame:cont:=Kcall caller e(fun x=>x)tvoid(Kdo k).
+Definition pre_or_call(s:Csem.state):Prop :=
+ (exists rs ns,s=pre_state rs ns) \/
+ s=Callstate callee[Vptr bvector Ptrofs.zero]call_frame m.
+Ltac close_state :=
+ split;[reflexivity|unfold pre_or_call;first[
+ left;first[
+ solve[exists Rvar,Rvar;reflexivity]|solve[exists Rvar,Rloc;reflexivity]|solve[exists Rvar,Rval;reflexivity]|
+ solve[exists Rloc,Rvar;reflexivity]|solve[exists Rloc,Rloc;reflexivity]|solve[exists Rloc,Rval;reflexivity]|
+Definition pre_or_call(s:Csem.state):Prop :=
+ (exists rs ns,s=pre_state rs ns) \/
+ s=Callstate callee[Vptr bvector Ptrofs.zero]call_frame m.
+Ltac close_state :=
+ split;[reflexivity|unfold pre_or_call;first[
+ left;first[
+ solve[exists Rvar,Rvar;reflexivity]|solve[exists Rvar,Rloc;reflexivity]|solve[exists Rvar,Rval;reflexivity]|
+ solve[exists Rloc,Rvar;reflexivity]|solve[exists Rloc,Rloc;reflexivity]|solve[exists Rloc,Rval;reflexivity]|
+ solve[exists Rval,Rvar;reflexivity]|solve[exists Rval,Rloc;reflexivity]|solve[exists Rval,Rval;reflexivity]]
+Lemma pre_animator_step:forall rs ns rule t next,
+ In(TR rule t next)(Cexec.do_step ge null_external null_external quiet_world(pre_state rs ns)) ->
+ t=E0 /\ pre_or_call next.
+Proof.
+ intros rs ns rule t next;destruct rs,ns;
+ cbn[pre_state call_expr read_res address_res Cexec.do_step
+ Cexec.is_val Cexec.step_expr Cexec.step_exprlist Cexec.is_loc Cexec.is_val_list
+ Cexec.incontext Cexec.topred Cexec.stuck];
+ rewrite ?function_global,?function_symbol,?vector_local;rewrite ?dec_eq_true;
+Lemma pre_callback_free:forall rs ns,callback_free_state(pre_state rs ns).
+Proof. intros;destruct rs,ns;reflexivity. Qed.
+Lemma pre_or_call_not_stuck:forall s,pre_or_call s ->s<>Stuckstate.
+Proof. intros s[[rs[ns EQ]]|EQ];subst;discriminate. Qed.
+Lemma pre_core:forall rs ns,
+ SourceClosure.core_expr ge(fun _=>True)(fun _ _=>True)(call_expr rs ns).
+Proof.
+ intros;destruct rs,ns;
+ cbn[call_expr read_res address_res call_type SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];
+Lemma pre_or_call_not_stuck:forall s,pre_or_call s ->s<>Stuckstate.
+Proof. intros s[[rs[ns EQ]]|EQ];subst;discriminate. Qed.
+Lemma pre_core:forall rs ns,
+ SourceClosure.core_expr ge(fun _=>True)(fun _ _=>True)(call_expr rs ns).
+Proof.
+ intros;destruct rs,ns;
+ cbn[call_expr read_res address_res call_type SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];
+ repeat split;try reflexivity;try exact vector_nonvolatile;
+ unfold SourceClosure.valid_call;intros;split;exact I.
+Lemma pre_core:forall rs ns,
+ SourceClosure.core_expr ge(fun _=>True)(fun _ _=>True)(call_expr rs ns).
+Proof.
+ intros;destruct rs,ns;
+ cbn[call_expr read_res address_res call_type SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];
+ repeat split;try reflexivity;try exact vector_nonvolatile;
+ unfold SourceClosure.valid_call;intros;split;exact I.
+Qed.
+Lemma pre_silent:forall rs ns,silent_state ge(pre_state rs ns).
+Lemma pre_silent:forall rs ns,silent_state ge(pre_state rs ns).
+Proof.
+ intros rs ns t next STEP;pose proof(pre_core rs ns)as CORE.
+ destruct STEP as[ES|SS];[|inversion SS].
+ inversion ES;subst;auto.
+ match goal with EQ:?C ?A=call_expr _ _ |- _=>rewrite <-EQ in CORE end.
+ match goal with HC:Csem.context RV RV ?C,RR:rred ge ?a m t ?a' ?m' |- _=>
+ pose proof(SourceClosure.core_context_hole ge(fun _=>True)(fun _ _=>True)
+ _ _ _ HC a CORE)as CA;
+Theorem pre_all_successors:forall rs ns t next,
+ Csem.step ge(pre_state rs ns)t next ->t=E0 /\ pre_or_call next.
+Proof.
+ intros rs ns t next STEP;pose proof(pre_silent rs ns t next STEP)as TT;subst t.
+ destruct(pure_do_step_complete ge null_external null_external quiet_world
+ (pre_state rs ns)E0 next quiet_world(pre_callback_free rs ns)
+ (possible_trace_nil quiet_world)STEP)as[rule IN].
+ eapply pre_animator_step;exact IN.
+Qed.
+Lemma pre_animator_nonempty:forall rs ns,
+ exists rule t next,In(TR rule t next)
+ (Cexec.do_step ge null_external null_external quiet_world(pre_state rs ns)).
+Proof.
+ intros rs ns;destruct rs,ns;
+ cbn[pre_state call_expr read_res address_res Cexec.do_step
+ Cexec.is_val Cexec.step_expr Cexec.step_exprlist Cexec.is_loc Cexec.is_val_list
+ Cexec.incontext Cexec.topred Cexec.stuck];
+ rewrite ?function_global,?function_symbol,?vector_local;rewrite ?dec_eq_true;
+Theorem pre_progress:forall rs ns,
+ exists t next,Csem.step ge(pre_state rs ns)t next /\ pre_or_call next.
+Proof.
+ intros rs ns;destruct(pre_animator_nonempty rs ns)as[rule[t[next IN]]].
+ pose proof(proj2(pre_animator_step rs ns rule t next IN))as CLASS.
+ exists t,next;split;auto.
+ eapply supported_nonstuck_transition;[apply pre_callback_free|exact IN|].
+ apply pre_or_call_not_stuck;exact CLASS.
+Qed.
+Definition post_state:=ExprState caller(Eval result tvoid)(Kdo k)e final_mem.
+Definition target:=State caller Sskip k e final_mem.
+Definition invariant(s:Csem.state):Prop :=
+ s=State caller(Sdo(call_expr Rvar Rvar))k e m \/
+ (exists rs ns,s=pre_state rs ns) \/ callee_invariant s \/ s=post_state \/ s=target.
+Lemma value_context:forall from C,
+ context from RV C ->forall a v ty,C a=Eval v ty ->
+ from=RV /\ a=Eval v ty /\ forall z,C z=z.
+Proof.
+Definition target:=State caller Sskip k e final_mem.
+Definition invariant(s:Csem.state):Prop :=
+ s=State caller(Sdo(call_expr Rvar Rvar))k e m \/
+ (exists rs ns,s=pre_state rs ns) \/ callee_invariant s \/ s=post_state \/ s=target.
+Lemma value_context:forall from C,
+ context from RV C ->forall a v ty,C a=Eval v ty ->
+ from=RV /\ a=Eval v ty /\ forall z,C z=z.
+Proof.
+ intros from C CT a v ty EQ;inversion CT;subst;simpl in EQ;try discriminate.
+Definition invariant(s:Csem.state):Prop :=
+ s=State caller(Sdo(call_expr Rvar Rvar))k e m \/
+ (exists rs ns,s=pre_state rs ns) \/ callee_invariant s \/ s=post_state \/ s=target.
+Lemma value_context:forall from C,
+ context from RV C ->forall a v ty,C a=Eval v ty ->
+ from=RV /\ a=Eval v ty /\ forall z,C z=z.
+Proof.
+ intros from C CT a v ty EQ;inversion CT;subst;simpl in EQ;try discriminate.
+ repeat split;auto.
+Lemma value_context:forall from C,
+ context from RV C ->forall a v ty,C a=Eval v ty ->
+ from=RV /\ a=Eval v ty /\ forall z,C z=z.
+Proof.
+ intros from C CT a v ty EQ;inversion CT;subst;simpl in EQ;try discriminate.
+ repeat split;auto.
+Qed.
+Lemma value_estep_none:forall ge f v ty k e m t next,
+ ~Csem.estep ge(ExprState f(Eval v ty)k e m)t next.
+Lemma value_estep_none:forall ge f v ty k e m t next,
+ ~Csem.estep ge(ExprState f(Eval v ty)k e m)t next.
+Proof.
+ intros ge0 f v ty k0 e0 m0 t next ES;inversion ES;subst;
+ match goal with CT:Csem.context ?from RV ?C,EQ:?C ?a=Eval v ty |- _=>
+  destruct(value_context from C CT a v ty EQ)as[KIND[AE TOP]];
+  try discriminate;subst a;subst
+ end.
+ - match goal with RR:rred _ _ _ _ _ _ |- _=>inversion RR end.
+Lemma post_unique:unique_transition ge post_state target.
+Proof.
+ split;[right;apply step_do_2|].
+ intros t next[ES|SS];[exfalso;eapply value_estep_none;exact ES|inversion SS;subst;auto].
+Qed.
+Theorem call_certificate:certificate ge invariant target.
+Proof.
+ split.
+ - intros s[START|[PRE|[CALLEE|[POST|DONE]]]].
+Theorem call_certificate:certificate ge invariant target.
+Proof.
+ split.
+ - intros s[START|[PRE|[CALLEE|[POST|DONE]]]].
+   + subst s;right;exists E0,(pre_state Rvar Rvar);split.
+     * right;apply step_do_1.
+     * right;left;exists Rvar,Rvar;reflexivity.
+   + destruct PRE as[rs[ns EQ]];subst s;destruct(pre_progress rs ns)as[t[next[STEP CLASS]]].
+     right;exists t,next;split;auto.
+Lemma initial_certificate:invariant(State caller(Sdo(call_expr Rvar Rvar))k e m).
+Proof. left;reflexivity. Qed.
+Print Assumptions call_certificate.
+End CALL.
+FILE paparazzi/relations/guidance_mode/support/allorder/CallfreeExecution.v
+Lemma cont_eval_return:
+  forall ge e ret k v m,
+  cont_eval ge e ret k (Nreturn v) m =
+  match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (v,m') | None => None end.
+Proof. destruct k; reflexivity. Qed.
+
+Definition state_eval (ge:genv) (S:Csem.state): option (val*mem) :=
+  match S with
+  | State f s k e m =>
+Definition state_eval (ge:genv) (S:Csem.state): option (val*mem) :=
+  match S with
+  | State f s k e m =>
+      match stmt_eval ge e (fn_return f) s m with
+      | Some (out,m') => cont_eval ge e (fn_return f) k out m' | None => None end
+  | ExprState f a k e m =>
+      match k with
+      | Kdo k => match atomic_eval ge e m a with
+          | Some (_,m') => cont_eval ge e (fn_return f) k Nnormal m' | None => None end
+Definition normal_state (S:Csem.state): bool :=
+  match S with
+  | State _ s k _ _ => normal_stmt s && normal_cont k
+  | ExprState _ a (Kdo k) _ _ => atomic_expr a && normal_cont k
+  | ExprState _ a (Kreturn k) _ _ => simple a && normal_cont k
+  | ExprState _ a (Kifthenelse s1 s2 k) _ _ => simple a && normal_stmt s1 && normal_stmt s2 && normal_cont k
+  | ExprState _ _ _ _ _ => false
+  | Callstate (Internal f) _ Kstop _ => normal_stmt (fn_body f)
+  | Returnstate _ Kstop _ | Stuckstate => true
+Lemma normal_cont_call:
+  forall k, normal_cont k = true -> call_cont k = Kstop.
+Proof. induction k; simpl; intros H; core_unpack; try discriminate; auto. Qed.
+Lemma normal_cont_is_call:
+  forall k, normal_cont k = true -> is_call_cont k -> k = Kstop.
+Proof. destruct k; simpl; intros; try discriminate; tauto. Qed.
+
+
+Lemma normal_estep_forward: forall ge f a k e m t next result,
+Lemma normal_cont_is_call:
+  forall k, normal_cont k = true -> is_call_cont k -> k = Kstop.
+Proof. destruct k; simpl; intros; try discriminate; tauto. Qed.
+
+
+Lemma normal_estep_forward: forall ge f a k e m t next result,
+ normal_state(ExprState f a k e m)=true ->
+ state_eval ge(ExprState f a k e m)=Some result ->
+ Csem.estep ge(ExprState f a k e m)t next ->
+Lemma normal_estep_forward: forall ge f a k e m t next result,
+ normal_state(ExprState f a k e m)=true ->
+ state_eval ge(ExprState f a k e m)=Some result ->
+ Csem.estep ge(ExprState f a k e m)t next ->
+ normal_state next=true /\ state_eval ge next=Some result.
+Proof.
+ intros ge f a k e m t next result NORMAL EV STEP.
+ destruct k;simpl in NORMAL;try discriminate;core_unpack.
+ - cbn[state_eval] in EV.
+Lemma normal_sstep_preserved:
+  forall ge S t S', normal_state S = true -> Csem.sstep ge S t S' -> normal_state S' = true.
+Proof.
+  intros ge S t S' NORMAL STEP; inversion STEP; subst; simpl in NORMAL;
+    repeat match goal with H: _ /\ _ |- _ => destruct H end;
+    core_unpack; try discriminate; simpl; core_build; auto.
+  - destruct b; simpl; core_build; auto.
+  - rewrite (normal_cont_call _ NORMAL); reflexivity.
+  - rewrite (normal_cont_call _ NORMAL); reflexivity.
+Lemma normal_sstep_denotation:
+  forall ge S t S', normal_state S = true -> Csem.sstep ge S t S' ->
+  state_eval ge S = state_eval ge S'.
+Proof.
+  intros ge S t S' NORMAL STEP; inversion STEP; subst; simpl in NORMAL;
+    repeat match goal with H: _ /\ _ |- _ => destruct H end;
+    core_unpack; try discriminate; simpl; auto.
+  - destruct (atomic_eval ge e m x) as [[v mx]|]; reflexivity.
+  - destruct (stmt_eval ge e (fn_return f) s1 m) as [[out mx]|]; simpl; auto.
+Lemma normal_estep_backward: forall ge f a k e m t next,
+ normal_state(ExprState f a k e m)=true ->
+ Csem.estep ge(ExprState f a k e m)t next ->
+ normal_state next=true /\
+ forall result,state_eval ge next=Some result ->
+ state_eval ge(ExprState f a k e m)=Some result.
+Proof.
+ intros ge f a k e m t next NORMAL STEP.
+ destruct k;simpl in NORMAL;try discriminate;core_unpack.
+Theorem normal_step_backward: forall ge S t next,
+ normal_state S=true -> Csem.step ge S t next ->
+ normal_state next=true /\
+ forall result,state_eval ge next=Some result -> state_eval ge S=Some result.
+Proof.
+ intros ge S t next NORMAL [ES|SS].
+ - destruct S;inversion ES;subst;eapply normal_estep_backward;eauto.
+ - split;[eapply normal_sstep_preserved;eauto|].
+   rewrite(normal_sstep_denotation _ _ _ _ NORMAL SS);auto.
+Theorem all_order_normal_correspondence: forall ge S t v mf,
+ normal_state S=true ->
+ star Csem.step ge S t(Returnstate v Kstop mf) ->
+ state_eval ge S=Some(v,mf).
+Proof.
+ intros ge S t v mf NORMAL PATH.
+ remember(Returnstate v Kstop mf)as FINAL.
+ revert NORMAL;induction PATH;intros NORMAL;subst.
+ - reflexivity.
+Definition call_names(s:Csem.state):Prop :=
+ match s with
+ | Callstate(Internal f)_ _ _=>list_norepet(var_names(fn_params f)++var_names(fn_vars f))
+ | _=>True end.
+Lemma normal_no_callred: forall ge f a k e m from C sub fd args ty,
+ normal_state(ExprState f a k e m)=true ->
+ context from RV C -> a=C sub -> callred ge sub m fd args ty -> False.
+Proof.
+ intros ge f a k e m from C sub fd args ty NORMAL CT EQ CR;subst a.
+Lemma normal_no_callred: forall ge f a k e m from C sub fd args ty,
+ normal_state(ExprState f a k e m)=true ->
+ context from RV C -> a=C sub -> callred ge sub m fd args ty -> False.
+Proof.
+ intros ge f a k e m from C sub fd args ty NORMAL CT EQ CR;subst a.
+ destruct k;simpl in NORMAL;try discriminate;core_unpack.
+ - pose proof(atomic_context_hole _ _ _ CT sub ltac:(assumption))as BAD.
+   inversion CR;subst;discriminate.
+ - pose proof(simple_context_hole _ _ _ CT sub ltac:(assumption))as BAD.
+Lemma normal_step_names: forall ge S t next,
+ normal_state S=true -> call_names S -> Csem.step ge S t next -> call_names next.
+Proof.
+ intros ge S t next NORMAL NAMES [ES|SS].
+ - inversion ES;subst;simpl;auto.
+   exfalso;eapply normal_no_callred;eauto.
+ - inversion SS;subst;simpl;auto.
+Qed.
+Lemma normal_step_forward: forall ge S t next result,
+Lemma normal_step_forward: forall ge S t next result,
+ normal_state S=true -> state_eval ge S=Some result -> Csem.step ge S t next ->
+ normal_state next=true /\ state_eval ge next=Some result.
+Proof.
+ intros ge S t next result NORMAL EV [ES|SS].
+ - destruct S;inversion ES;subst;eapply normal_estep_forward;eauto.
+ - split;[eapply normal_sstep_preserved;eauto|].
+   rewrite <-(normal_sstep_denotation _ _ _ _ NORMAL SS);exact EV.
+Qed.
+Definition execution_invariant(ge:genv)(s:Csem.state):Prop :=
+ normal_state s=true /\ call_names s /\ exists result,state_eval ge s=Some result.
+Definition normal_return(s:Csem.state):Prop :=exists v m,s=Returnstate v Kstop m.
+Lemma invariant_preserved: forall ge s t next,
+ execution_invariant ge s -> Csem.step ge s t next -> execution_invariant ge next.
+Proof.
+ intros ge s t next [N[CN[r EV]]] STEP.
+ destruct(normal_step_forward _ _ _ _ _ N EV STEP)as [NN EN].
+ split;[exact NN|]. split;[exact(normal_step_names ge s t next N CN STEP)|exists r;exact EN].
+Definition normal_return(s:Csem.state):Prop :=exists v m,s=Returnstate v Kstop m.
+Lemma invariant_preserved: forall ge s t next,
+ execution_invariant ge s -> Csem.step ge s t next -> execution_invariant ge next.
+Proof.
+ intros ge s t next [N[CN[r EV]]] STEP.
+ destruct(normal_step_forward _ _ _ _ _ N EV STEP)as [NN EN].
+ split;[exact NN|]. split;[exact(normal_step_names ge s t next N CN STEP)|exists r;exact EN].
+Qed.
+Lemma immediate_has_step: forall ge f a k e m,
+Lemma invariant_preserved: forall ge s t next,
+ execution_invariant ge s -> Csem.step ge s t next -> execution_invariant ge next.
+Proof.
+ intros ge s t next [N[CN[r EV]]] STEP.
+ destruct(normal_step_forward _ _ _ _ _ N EV STEP)as [NN EN].
+ split;[exact NN|]. split;[exact(normal_step_names ge s t next N CN STEP)|exists r;exact EN].
+Qed.
+Lemma immediate_has_step: forall ge f a k e m,
+ literal RV a=false -> imm_safe ge e RV a m ->
+Lemma immediate_has_step: forall ge f a k e m,
+ literal RV a=false -> imm_safe ge e RV a m ->
+ exists t next,Csem.step ge(ExprState f a k e m)t next.
+Proof.
+ intros ge f a k e m NL IS;inversion IS;subst;try discriminate.
+ - eexists;eexists;left;eapply step_lred;eauto.
+ - eexists;eexists;left;eapply step_rred;eauto.
+ - eexists;eexists;left;eapply Csem.step_call;eauto.
+Qed.
+Theorem invariant_progress : forall ge s,
+ execution_invariant ge s -> normal_return s \/ exists t s',Csem.step ge s t s'.
+Proof.
+ intros ge s [NORMAL[NAMES[result EVAL]]].
+ destruct s as [f stmt k e m|f a k e m|fd args k m|v k m|];
+ cbn [normal_state] in NORMAL; try discriminate.
+ - core_unpack.
+   destruct stmt; cbn [normal_stmt] in *; core_unpack;try discriminate.
+   + destruct k; cbn [normal_cont] in *;core_unpack;try discriminate.
+Theorem reachable_invariant: forall ge initial t reached,
+ execution_invariant ge initial ->
+ star Csem.step ge initial t reached -> execution_invariant ge reached.
+Proof.
+ intros ge initial t reached INV PATH;revert INV;induction PATH;intros INV;auto.
+ apply IHPATH;eapply invariant_preserved;eauto.
+Qed.
+
+(** A constructive normal execution discharges the denotation premise.  Syntax,
+Theorem normal_witness_certifies_all_orders: forall ge initial tw v mf,
+ normal_state initial=true -> call_names initial ->
+ star Csem.step ge initial tw(Returnstate v Kstop mf) ->
+ (forall t reached,star Csem.step ge initial t reached ->
+   normal_return reached \/ exists tr next,Csem.step ge reached tr next) /\
+ (forall t v' mf',star Csem.step ge initial t(Returnstate v' Kstop mf') ->
+   v'=v /\ mf'=mf).
+Proof.
+ intros ge initial tw v mf NORMAL NAMES WITNESS.

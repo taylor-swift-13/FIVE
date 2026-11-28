@@ -1,0 +1,437 @@
+TARGET ['paparazzi/relations/pid_position_translation/attempts/002/safety/TargetTermination.v', '_build/pid-ultra-cold-replays/20261117T163145081903/checked/paparazzi/relations/pid_position_translation/attempts/002/safety/TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/checked/target/TargetTermination.v', 'runs/20261126T085438-3550ff9cbd/five-rocq/evidence/checked/FivePIDTerminationSupport/TargetTermination.v', 'runs/20261126T034536-8935033a16/five-rocq/evidence/checked/FivePIDTerminationSupport/TargetTermination.v']
+DEFINITIONS paparazzi/relations/guidance_mode/support/allorder/StandaloneCallShell.v
+1 From Stdlib Require Import Bool List ZArith String Classical.
+2 From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy Smallstep.
+3 From FiveGuidanceSemantics Require Import SemanticsSupport SourceClosure.
+4 From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation FactorShell PhaseComposition.
+6 Definition address_res(id:ident)(ty:type)(b:block)(stage:read_stage):expr :=
+22 Definition call_type:=Tfunction[tptr vectype]tvoid cc_default.
+28 Definition call_expr(rs ns:read_stage):expr :=
+31 Definition pre_state(rs ns:read_stage):Csem.state :=
+33 Definition call_frame:cont:=Kcall caller e(fun x=>x)tvoid(Kdo k).
+34 Definition pre_or_call(s:Csem.state):Prop :=
+37 Ltac close_state :=
+44 Lemma pre_animator_step:forall rs ns rule t next,
+61 Lemma pre_callback_free:forall rs ns,callback_free_state(pre_state rs ns).
+63 Lemma pre_or_call_not_stuck:forall s,pre_or_call s ->s<>Stuckstate.
+65 Lemma pre_core:forall rs ns,
+73 Lemma pre_silent:forall rs ns,silent_state ge(pre_state rs ns).
+85 Theorem pre_all_successors:forall rs ns t next,
+94 Lemma pre_animator_nonempty:forall rs ns,
+110 Theorem pre_progress:forall rs ns,
+124 Definition post_state:=ExprState caller(Eval result tvoid)(Kdo k)e final_mem.
+125 Definition target:=State caller Sskip k e final_mem.
+126 Definition invariant(s:Csem.state):Prop :=
+129 Lemma value_context:forall from C,
+136 Lemma value_estep_none:forall ge f v ty k e m t next,
+148 Lemma post_unique:unique_transition ge post_state target.
+153 Theorem call_certificate:certificate ge invariant target.
+186 Lemma initial_certificate:invariant(State caller(Sdo(call_expr Rvar Rvar))k e m).
+From Stdlib Require Import Bool List ZArith String Classical.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy Smallstep.
+From FiveGuidanceSemantics Require Import SemanticsSupport SourceClosure.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation FactorShell PhaseComposition.
+Import ListNotations.
+Definition address_res(id:ident)(ty:type)(b:block)(stage:read_stage):expr :=
+ match stage with
+ | Rvar=>Eaddrof(Evar id ty)(tptr ty)
+ | Rloc=>Eaddrof(Eloc b Ptrofs.zero Full ty)(tptr ty)
+ | Rval=>Eval(Vptr b Ptrofs.zero)(tptr ty)end.
+Section CALL.
+Variable ge:genv.
+Variable e:env.
+Variable caller:function.
+Variable callee:Csyntax.fundef.
+Variable k:cont.
+Variable ifunction ivector:ident.
+Variable bfunction bvector:block.
+Variable vectype:type.
+Variable m:mem.
+Hypothesis vector_nonvolatile:type_is_volatile vectype=false.
+Definition call_type:=Tfunction[tptr vectype]tvoid cc_default.
+Hypothesis function_global:e!ifunction=None.
+Hypothesis function_symbol:Genv.find_symbol ge ifunction=Some bfunction.
+Hypothesis vector_local:e!ivector=Some(bvector,vectype).
+Hypothesis callee_find:Genv.find_funct ge(Vptr bfunction Ptrofs.zero)=Some callee.
+Hypothesis callee_signature:type_of_fundef callee=call_type.
+Definition call_expr(rs ns:read_stage):expr :=
+ Ecall(read_res ifunction call_type bfunction(Vptr bfunction Ptrofs.zero)rs)
+ (Econs(address_res ivector vectype bvector ns)Enil)tvoid.
+Definition pre_state(rs ns:read_stage):Csem.state :=
+ ExprState caller(call_expr rs ns)(Kdo k)e m.
+Definition call_frame:cont:=Kcall caller e(fun x=>x)tvoid(Kdo k).
+Definition pre_or_call(s:Csem.state):Prop :=
+ (exists rs ns,s=pre_state rs ns) \/
+ s=Callstate callee[Vptr bvector Ptrofs.zero]call_frame m.
+Ltac close_state :=
+ split;[reflexivity|unfold pre_or_call;first[
+ left;first[
+ solve[exists Rvar,Rvar;reflexivity]|solve[exists Rvar,Rloc;reflexivity]|solve[exists Rvar,Rval;reflexivity]|
+ solve[exists Rloc,Rvar;reflexivity]|solve[exists Rloc,Rloc;reflexivity]|solve[exists Rloc,Rval;reflexivity]|
+ solve[exists Rval,Rvar;reflexivity]|solve[exists Rval,Rloc;reflexivity]|solve[exists Rval,Rval;reflexivity]]
+ |right;reflexivity]].
+Lemma pre_animator_step:forall rs ns rule t next,
+ In(TR rule t next)(Cexec.do_step ge null_external null_external quiet_world(pre_state rs ns)) ->
+ t=E0 /\ pre_or_call next.
+Proof.
+ intros rs ns rule t next;destruct rs,ns;
+ cbn[pre_state call_expr read_res address_res Cexec.do_step
+ Cexec.is_val Cexec.step_expr Cexec.step_exprlist Cexec.is_loc Cexec.is_val_list
+ Cexec.incontext Cexec.topred Cexec.stuck];
+ rewrite ?function_global,?function_symbol,?vector_local;rewrite ?dec_eq_true;
+ cbn[Cexec.do_deref_loc access_mode type_is_volatile].
+ all: cbn[call_type classify_fun sem_cast_arguments sem_cast];
+ rewrite ?callee_find,?callee_signature;
+ cbv[call_type tptr tvoid access_mode type_is_volatile sem_cast classify_cast];rewrite ?dec_eq_true;
+ cbn[Cexec.incontext2 Cexec.incontext Cexec.topred Cexec.expr_final_state map app fst snd].
+ all: intros IN;simpl in IN;repeat destruct IN as[EQ|IN];try contradiction;
+ inversion EQ;subst;close_state.
+Qed.
+Lemma pre_callback_free:forall rs ns,callback_free_state(pre_state rs ns).
+Proof. intros;destruct rs,ns;reflexivity. Qed.
+Lemma pre_or_call_not_stuck:forall s,pre_or_call s ->s<>Stuckstate.
+Proof. intros s[[rs[ns EQ]]|EQ];subst;discriminate. Qed.
+Lemma pre_core:forall rs ns,
+ SourceClosure.core_expr ge(fun _=>True)(fun _ _=>True)(call_expr rs ns).
+Proof.
+ intros;destruct rs,ns;
+ cbn[call_expr read_res address_res call_type SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];
+ repeat split;try reflexivity;try exact vector_nonvolatile;
+ unfold SourceClosure.valid_call;intros;split;exact I.
+Qed.
+Lemma pre_silent:forall rs ns,silent_state ge(pre_state rs ns).
+Proof.
+ intros rs ns t next STEP;pose proof(pre_core rs ns)as CORE.
+ destruct STEP as[ES|SS];[|inversion SS].
+ inversion ES;subst;auto.
+ match goal with EQ:?C ?A=call_expr _ _ |- _=>rewrite <-EQ in CORE end.
+ match goal with HC:Csem.context RV RV ?C,RR:rred ge ?a m t ?a' ?m' |- _=>
+ pose proof(SourceClosure.core_context_hole ge(fun _=>True)(fun _ _=>True)
+ _ _ _ HC a CORE)as CA;
+ exact(proj1(SourceClosure.core_rred ge(fun _=>True)(fun _ _=>True)
+ a m t a' m' CA RR))end.
+Qed.
+Theorem pre_all_successors:forall rs ns t next,
+ Csem.step ge(pre_state rs ns)t next ->t=E0 /\ pre_or_call next.
+Proof.
+ intr
+DEFINITIONS paparazzi/relations/guidance_mode/support/allorder/CallfreeExecution.v
+1 From Stdlib Require Import Bool List ZArith.
+2 From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+3 From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress AtomicDenotation AtomicProgress.
+43 Lemma cont_eval_return:
+49 Definition state_eval (ge:genv) (S:Csem.state): option (val*mem) :=
+92 Definition normal_state (S:Csem.state): bool :=
+103 Lemma normal_cont_call:
+106 Lemma normal_cont_is_call:
+111 Lemma normal_estep_forward: forall ge f a k e m t next result,
+145 Lemma normal_sstep_preserved:
+159 Lemma normal_sstep_denotation:
+189 Lemma normal_estep_backward: forall ge f a k e m t next,
+217 Theorem normal_step_backward: forall ge S t next,
+227 Theorem all_order_normal_correspondence: forall ge S t v mf,
+241 Definition call_names(s:Csem.state):Prop :=
+245 Lemma normal_no_callred: forall ge f a k e m from C sub fd args ty,
+258 Lemma normal_step_names: forall ge S t next,
+266 Lemma normal_step_forward: forall ge S t next result,
+275 Definition execution_invariant(ge:genv)(s:Csem.state):Prop :=
+277 Definition normal_return(s:Csem.state):Prop :=exists v m,s=Returnstate v Kstop m.
+278 Lemma invariant_preserved: forall ge s t next,
+285 Lemma immediate_has_step: forall ge f a k e m,
+294 Theorem invariant_progress : forall ge s,
+359 Theorem reachable_invariant: forall ge initial t reached,
+370 Theorem normal_witness_certifies_all_orders: forall ge initial tw v mf,
+From Stdlib Require Import Bool List ZArith.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress AtomicDenotation AtomicProgress.
+Import ListNotations.
+Inductive normal_outcome := Nnormal | Nreturn (v:val).
+
+Fixpoint stmt_eval (ge:genv) (e:env) (ret:type) (s:statement) (m:mem): option (normal_outcome * mem) :=
+  match s with
+  | Sskip => Some (Nnormal,m)
+  | Sdo a => match atomic_eval ge e m a with Some (_,m') => Some (Nnormal,m') | None => None end
+  | Ssequence s1 s2 =>
+      match stmt_eval ge e ret s1 m with
+      | Some (Nnormal,m') => stmt_eval ge e ret s2 m'
+      | Some (Nreturn v,m') => Some (Nreturn v,m')
+      | None => None end
+  | Sifthenelse a s1 s2 =>
+      match pure_rval ge e m a with
+      | Some v => match bool_val v (typeof a) m with
+        | Some b => stmt_eval ge e ret (if b then s1 else s2) m
+        | None => None end
+      | None => None end
+  | Sreturn None => Some (Nreturn Vundef,m)
+  | Sreturn (Some a) =>
+      match pure_rval ge e m a with
+      | Some v => match sem_cast v (typeof a) ret m with
+          | Some v' => Some (Nreturn v',m) | None => None end
+      | None => None end
+  | _ => None
+  end.
+
+Fixpoint cont_eval (ge:genv) (e:env) (ret:type) (k:cont) (out:normal_outcome) (m:mem): option (val*mem) :=
+  match out with
+  | Nreturn v => match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (v,m') | None => None end
+  | Nnormal =>
+      match k with
+      | Kstop => match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (Vundef,m') | None => None end
+      | Kseq s k =>
+          match stmt_eval ge e ret s m with
+          | Some (out,m') => cont_eval ge e ret k out m' | None => None end
+      | _ => None end
+  end.
+
+Lemma cont_eval_return:
+  forall ge e ret k v m,
+  cont_eval ge e ret k (Nreturn v) m =
+  match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (v,m') | None => None end.
+Proof. destruct k; reflexivity. Qed.
+
+Definition state_eval (ge:genv) (S:Csem.state): option (val*mem) :=
+  match S with
+  | State f s k e m =>
+      match stmt_eval ge e (fn_return f) s m with
+      | Some (out,m') => cont_eval ge e (fn_return f) k out m' | None => None end
+  | ExprState f a k e m =>
+      match k with
+      | Kdo k => match atomic_eval ge e m a with
+          | Some (_,m') => cont_eval ge e (fn_return f) k Nnormal m' | None => None end
+      | Kifthenelse s1 s2 k =>
+          match pure_rval ge e m a with
+          | Some v => match bool_val v (typeof a) m with
+            | Some b => match stmt_eval ge e (fn_return f) (if b then s1 else s2) m with
+              | Some (out,m') => cont_eval ge e (fn_return f) k out m'
+              | None => None end
+            | None => None end
+          | None => None end
+      | Kreturn k =>
+          match pure_rval ge e m a with
+          | Some v => match sem_cast v (typeof a) (fn_return f) m with
+              | Some v' => cont_eval ge e (fn_return f) k (Nreturn v') m | None => None end
+          | None => None end
+      | _ => None end
+  | Callstate (Internal f) args k m =>
+      match Cexec.do_alloc_variables ge empty_env m (fn_params f ++ fn_vars f) with
+      | (e,m') => match Cexec.sem_bind_parameters ge quiet_world e m' (fn_params f) args with
+          | Some m'' => match stmt_eval ge e (fn_return f) (fn_body f) m'' with
+              | Some (out,m''') => cont_eval ge e (fn_return f) k out m''' | None => None end
+          | None => None end end
+  | Returnstate v Kstop m => Some (v,m)
+  | _ => None
+  end.
+
+Fixpoint normal_stmt (s:statement): bool :=
+  match s with
+  | Sskip | Sreturn None => true
+  | Sdo a => atomic_expr a
+  | Sreturn (Some a) => simple a
+  | Ssequence s1 s2 => normal_stmt s1 && normal_stmt s2
+  | Sifthenelse a s1 s2 => simple a && normal_stmt s1 && normal_stmt s2
+  | _ => false end.
+Fixpoint normal_cont (k:cont): bool :=
+  match k with Kstop => true | Kseq s k => normal_stmt s && normal_cont k | _ => false end.
+Definition normal_state (S:Csem.state): bool :=
+  match S with
+  | State _ s k _ _ => normal_stmt s && normal_cont k
+  | ExprState _ a (Kdo k) _ _ => atomic_expr a && normal_cont k
+  | ExprState _ a (Kreturn k) _ _ => simple a && normal_cont k
+  | ExprState _ a (Kifthenelse s1 s2 k) _ _ => simple a && normal_stmt s1 && normal_stmt s2 && normal_cont k
+  | ExprState _ _ _ _ _ => false
+  | Callstate
+DEFINITIONS paparazzi/relations/guidance_mode/support/allorder/BlockExecution.v
+1 From Stdlib Require Import Bool List ZArith Classical.
+2 From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+3 From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress AtomicDenotation AtomicProgress ContinuationLift.
+13 Definition block_state(s:Csem.state):bool :=
+34 Definition block_denotation(ge:genv)(s:Csem.state):option mem :=
+45 Definition block_done(s:Csem.state):Prop :=
+47 Lemma block_stmt_normal:forall s,block_stmt s=true -> CallfreeExecution.normal_stmt s=true.
+49 Lemma block_cont_normal:forall k,block_cont k=true -> CallfreeExecution.normal_cont k=true.
+51 Lemma block_state_normal:forall s,block_state s=true -> CallfreeExecution.normal_state s=true.
+58 Lemma block_estep:forall ge f a k e m t next,
+80 Lemma block_sstep:forall ge s t next,
+99 Lemma block_expression_not_stuck:forall ge f a k e m mf,
+111 Lemma block_estep_defined:forall ge f a k e m mf t next,
+124 Definition block_invariant(ge:genv)(mf:mem)(s:Csem.state):Prop :=
+126 Lemma block_successors:forall ge mf s t next,
+134 Lemma block_progress_raw:forall ge mf s,
+166 Lemma nostep_path_eq:forall ge s t next,
+169 Lemma stuck_nostep:forall ge,nostep Csem.step ge Stuckstate.
+171 Lemma return_stop_nostep:forall ge v m,nostep Csem.step ge(Returnstate v Kstop m).
+173 Lemma block_done_path_eq:forall ge f e m t f' e' mf,
+183 Theorem block_normal_correspondence:forall ge initial t f e mf,
+208 Lemma block_plug_sstep:forall ge base s t next,
+218 Lemma block_plug_sstep_inverse:forall ge base s t next,
+237 Lemma block_plug_step:forall ge base s t next,
+245 Lemma block_plug_step_inverse:forall ge base s t next,
+256 Definition block_owner(f:function)(e:env)(s:Csem.state):Prop :=
+258 Lemma block_owner_preserved:forall ge f e s t next mf0,
+270 Definition block_context_invariant(ge:genv)(base:cont)(f:function)(e:env)(mf:mem)(s:Csem.state):Prop :=
+272 Lemma block_context_entry:forall ge base f e st m t mf,
+282 Theorem block_context_progress:forall ge base f e mf s,
+299 Theorem block_context_all_successors:forall ge base f e mf s t next,
+From Stdlib Require Import Bool List ZArith Classical.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress AtomicDenotation AtomicProgress ContinuationLift.
+Import ListNotations.
+Fixpoint block_stmt(s:statement):bool :=
+ match s with
+ | Sskip=>true | Sdo a=>atomic_expr a
+ | Ssequence a b=>block_stmt a && block_stmt b
+ | Sifthenelse a b c=>simple a && block_stmt b && block_stmt c
+ | _=>false end.
+Fixpoint block_cont(k:cont):bool :=
+ match k with Kstop=>true|Kseq s k=>block_stmt s && block_cont k|_=>false end.
+Definition block_state(s:Csem.state):bool :=
+ match s with
+ | State _ st k _ _=>block_stmt st && block_cont k
+ | ExprState _ a(Kdo k)_ _=>atomic_expr a && block_cont k
+ | ExprState _ a(Kifthenelse b c k)_ _=>simple a && block_stmt b && block_stmt c && block_cont k
+ | _=>false end.
+Fixpoint block_eval(ge:genv)(e:env)(s:statement)(m:mem):option mem :=
+ match s with
+ | Sskip=>Some m
+ | Sdo a=>option_map snd(atomic_eval ge e m a)
+ | Ssequence a b=>match block_eval ge e a m with Some ma=>block_eval ge e b ma|None=>None end
+ | Sifthenelse a b c=>
+   match pure_rval ge e m a with
+   | Some v=>match bool_val v(typeof a)m with Some bv=>block_eval ge e(if bv then b else c)m|None=>None end
+   | None=>None end
+ | _=>None end.
+Fixpoint block_tail(ge:genv)(e:env)(k:cont)(m:mem):option mem :=
+ match k with
+ | Kstop=>Some m
+ | Kseq s k=>match block_eval ge e s m with Some ma=>block_tail ge e k ma|None=>None end
+ | _=>None end.
+Definition block_denotation(ge:genv)(s:Csem.state):option mem :=
+ match s with
+ | State _ st k e m=>match block_eval ge e st m with Some ma=>block_tail ge e k ma|None=>None end
+ | ExprState _ a(Kdo k)e m=>match atomic_eval ge e m a with Some(_,ma)=>block_tail ge e k ma|None=>None end
+ | ExprState _ a(Kifthenelse b c k)e m=>
+   match pure_rval ge e m a with
+   | Some v=>match bool_val v(typeof a)m with
+     | Some bv=>match block_eval ge e(if bv then b else c)m with Some ma=>block_tail ge e k ma|None=>None end
+     | None=>None end
+   | None=>None end
+ | _=>None end.
+Definition block_done(s:Csem.state):Prop :=
+ exists f e m,s=State f Sskip Kstop e m.
+Lemma block_stmt_normal:forall s,block_stmt s=true -> CallfreeExecution.normal_stmt s=true.
+Proof. induction s;simpl;intros;core_unpack;try discriminate;core_build;eauto. Qed.
+Lemma block_cont_normal:forall k,block_cont k=true -> CallfreeExecution.normal_cont k=true.
+Proof. induction k;simpl;intros;core_unpack;try discriminate;core_build;eauto using block_stmt_normal. Qed.
+Lemma block_state_normal:forall s,block_state s=true -> CallfreeExecution.normal_state s=true.
+Proof.
+ destruct s;simpl;intros;core_unpack;try discriminate;core_build;
+ eauto using block_stmt_normal,block_cont_normal.
+ destruct k;simpl in *;core_unpack;try discriminate;core_build;
+ eauto using block_stmt_normal,block_cont_normal.
+Qed.
+Lemma block_estep:forall ge f a k e m t next,
+ block_state(ExprState f a k e m)=true ->
+ Csem.estep ge(ExprState f a k e m)t next ->
+ (next=Stuckstate \/
+ block_state next=true /\
+ block_denotation ge(ExprState f a k e m)=block_denotation ge next).
+Proof.
+ intros ge f a k e m t next BL STEP.
+ destruct k;simpl in BL;try discriminate;core_unpack.
+ - match goal with AT:atomic_expr a=true |- _=>
+   destruct(atomic_estep ge f a(Kdo k)e m t next AT STEP)
+    as [BAD|[a'[m'[EQ[TT[SI DEN]]]]]] end.
+   + auto.
+   + subst next;right;split;[simpl;core_build;auto|].
+     cbn[block_denotation];rewrite DEN;auto.
+ - match goal with SI:simple a=true |- _=>
+   destruct(simple_estep ge f a(Kifthenelse s s0 k)e m t next SI STEP)
+    as[BAD|[a'[EQ[TY[SA DEN]]]]] end.
+   + auto.
+   + subst next;right;split;[simpl;core_build;auto|].
+     cbn[block_denotation];rewrite DEN,<-TY;auto.
+Qed.
+Lemma block_sstep:forall ge s t next,
+ block_state s=true -> ~block_done s -> Csem.sstep ge s t next ->
+ block_state next=true /\ block_denotation ge s=block_denotation ge next.
+Proof.
+ intros ge s t next BL ND STEP;inversion STEP;subst;simpl in BL;core_unpack;try discriminate.
+ all: try solve[split;[simpl;core_build;auto|reflexivity]].
+ - split;[simpl;core_build;auto|].
+   cbn[block_denotation block_eval];destruct(atomic_eval ge e m x)as [[v ma]|];reflexivity.
+ - split;[simpl;core_build;auto|].
+   cbn[block_denotation block_eval];destruct(block_eval ge e s1 m);reflexivity.
+ - split;[simpl;core_build;auto|].
+   cbn[block_deno
+DEFINITIONS paparazzi/relations/guidance_mode/support/allorder/LeafInstances.v
+1 From Stdlib Require Import List.
+2 From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Ctypes Csyntax Csem Cstrategy Smallstep.
+3 From FiveGuidanceAllOrder Require Import CallfreeExecution ContinuationLift PhaseComposition.
+4 From FiveGuidanceEntry Require Import Entry SoftwareSqrt BigstepSupport.
+5 Require FiveGhSpeed.Source FiveGhSpeed.Execution FiveGhAccel.Source FiveGhAccel.Execution.
+6 Require FiveGuidanceEntry.SaturationBody FiveGuidanceEntry.SaturationBodyAccel.
+8 Lemma speed_leaf_syntax:forall args m,
+11 Lemma accel_leaf_syntax:forall args m,
+14 Lemma speed_leaf_names:forall args m,
+17 Lemma accel_leaf_names:forall args m,
+20 Theorem speed_leaf_certificate:FiveGuidanceEntry.SaturationBody.sqrt_call_contract ->
+38 Theorem accel_leaf_certificate:FiveGuidanceEntry.SaturationBodyAccel.sqrt_call_contract ->
+From Stdlib Require Import List.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Ctypes Csyntax Csem Cstrategy Smallstep.
+From FiveGuidanceAllOrder Require Import CallfreeExecution ContinuationLift PhaseComposition.
+From FiveGuidanceEntry Require Import Entry SoftwareSqrt BigstepSupport.
+Require FiveGhSpeed.Source FiveGhSpeed.Execution FiveGhAccel.Source FiveGhAccel.Execution.
+Require FiveGuidanceEntry.SaturationBody FiveGuidanceEntry.SaturationBodyAccel.
+Import ListNotations.
+Lemma speed_leaf_syntax:forall args m,
+ normal_state(Callstate(Internal FiveGhSpeed.Source.f_five_sqrtf)args Kstop m)=true.
+Proof. reflexivity. Qed.
+Lemma accel_leaf_syntax:forall args m,
+ normal_state(Callstate(Internal FiveGhAccel.Source.f_five_sqrtf)args Kstop m)=true.
+Proof. reflexivity. Qed.
+Lemma speed_leaf_names:forall args m,
+ call_names(Callstate(Internal FiveGhSpeed.Source.f_five_sqrtf)args Kstop m).
+Proof. intros;repeat constructor;simpl;intuition discriminate. Qed.
+Lemma accel_leaf_names:forall args m,
+ call_names(Callstate(Internal FiveGhAccel.Source.f_five_sqrtf)args Kstop m).
+Proof. intros;repeat constructor;simpl;intuition discriminate. Qed.
+Theorem speed_leaf_certificate:FiveGuidanceEntry.SaturationBody.sqrt_call_contract ->
+ forall m n k,is_call_cont k ->exists mf P,
+ certificate FiveGhSpeed.Execution.ge P(Returnstate(Vsingle(software_sqrt n))k mf) /\
+ P(Callstate(Internal FiveGhSpeed.Source.f_five_sqrtf)[Vsingle n]k m) /\
+ access_preserved m mf /\FiveGuidanceEntry.SaturationBody.old_load_frame m mf /\FiveGuidanceEntry.SaturationBody.old_bytes_frame m mf.
+Proof.
+ intros CONTRACT m n k CALL;destruct(CONTRACT m n)as[mf[EXEC[KEEP[FRAME BFRAME]]]].
+ pose proof(funcall_original_normal _ _ _ _ _ _ _ EXEC)as WIT.
+ exists mf,(callee_invariant FiveGhSpeed.Execution.ge k(Vsingle(software_sqrt n))mf);split.
+ - split.
+   + intros state INV;eapply callee_invariant_progress;[exact CALL|exact INV].
+   + intros state t next INV NF STEP;eapply callee_invariant_all_successors;[exact CALL|exact INV|exact NF|exact STEP].
+ - split.
+   + change(callee_invariant FiveGhSpeed.Execution.ge k(Vsingle(software_sqrt n))mf
+     (plug_state k(Callstate(Internal FiveGhSpeed.Source.f_five_sqrtf)[Vsingle n]Kstop m))).
+     eapply callee_invariant_entry;[apply speed_leaf_syntax|apply speed_leaf_names|exact WIT].
+   + auto.
+Qed.
+Theorem accel_leaf_certificate:FiveGuidanceEntry.SaturationBodyAccel.sqrt_call_contract ->
+ forall m n k,is_call_cont k ->exists mf P,
+ certificate FiveGhAccel.Execution.ge P(Returnstate(Vsingle(software_sqrt n))k mf) /\
+ P(Callstate(Internal FiveGhAccel.Source.f_five_sqrtf)[Vsingle n]k m) /\
+ access_preserved m mf /\FiveGuidanceEntry.SaturationBodyAccel.old_load_frame m mf /\FiveGuidanceEntry.SaturationBodyAccel.old_bytes_frame m mf.
+Proof.
+ intros CONTRACT m n k CALL;destruct(CONTRACT m n)as[mf[EXEC[KEEP[FRAME BFRAME]]]].
+ pose proof(funcall_original_normal _ _ _ _ _ _ _ EXEC)as WIT.
+ exists mf,(callee_invariant FiveGhAccel.Execution.ge k(Vsingle(software_sqrt n))mf);split.
+ - split.
+   + intros state INV;eapply callee_invariant_progress;[exact CALL|exact INV].
+   + intros state t next INV NF STEP;eapply callee_invariant_all_successors;[exact CALL|exact INV|exact NF|exact STEP].
+ - split.
+   + change(callee_invariant FiveGhAccel.Execution.ge k(Vsingle(software_sqrt n))mf
+     (plug_state k(Callstate(Internal FiveGhAccel.Source.f_five_sqrtf)[Vsingle n]Kstop m))).
+     eapply callee_invariant_entry;[apply accel_leaf_syntax|apply accel_leaf_names|exact WIT].
+   + auto.
+Qed.
+Print Assumptions speed_leaf_certificate.
+Print Assumptions accel_leaf_certificate.
+
+HELPER_TEXT_EQUAL False

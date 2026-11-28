@@ -1,0 +1,37 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_integrate_fi/rocq/report/evidence/development/007/FiveQuatIntegrateProof/Init.v", line 41, characters 94-101:
+Error:
+In environment
+original : mem
+qb : block
+qp : ptrofs
+wb : block
+wp : ptrofs
+dt : float32
+QM : QMemory original qb qp
+RM : RMemory original wb wp
+e : env
+ma : mem
+AL : do_alloc_variables Locals.QE.ge empty_env original ds = (e, ma)
+L : Locals original e ma ds
+F : Frame original ma
+ALL :
+  forall (id : ident) (ty : type),
+  In (id, ty) ds -> exists bp : block, e ! id = Some (bp, ty)
+sq : block
+LQ : e ! QS._q = Some (sq, qptr)
+sw : block
+LW : e ! QS._omega = Some (sw, rptr)
+sd : block
+LD : e ! QS._dt = Some (sd, tfloat)
+HAS :
+  forall id : ident,
+  In id scalars -> exists b : block, e ! id = Some (b, tfloat)
+FRESH :
+  forall (id : positive) (b : block) (ty : type),
+  e ! id = Some (b, ty) -> ~ Mem.valid_block original b
+QW : sq <> sw
+QD : sq <> sd
+WD : sw <> sd
+The term "eq_refl" has type "sizeof Live.QE.ge qptr = sizeof Live.QE.ge qptr"
+while it is expected to have type "sizeof Live.QE.ge qptr = size_chunk ?ch".
+

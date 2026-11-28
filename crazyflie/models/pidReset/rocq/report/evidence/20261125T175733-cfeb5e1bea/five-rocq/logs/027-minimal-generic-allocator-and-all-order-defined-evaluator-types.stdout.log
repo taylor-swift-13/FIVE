@@ -1,0 +1,75 @@
+HELPER PREFIX
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveGuidanceEntry Require Import StackCleanup FunctionAllocation.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From PprzTrigInitSupport Require Import Control.
+From FivePIDSupport Require Import Contract Bits CallMemory Memory.
+From FiveCrazyfliePID Require Import Source Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Record LocalContext(original:mem)(e:env)(m:mem)(bp bm byaw bo bd b:block)(p:ptrofs)(y:float32):Prop:={
+ local_pid:e!Source._pid=Some(bp,pid_pointer_type);local_measured:e!Source._measured=Some(bm,tfloat);
+ local_yaw:e!Source._isYawAngle=Some(byaw,tbool);local_output:e!Source._output=Some(bo,tfloat);local_delta:e!Source._delta=Some(bd,tfloat);
+ local_pid_load:Mem.load Mptr m bp 0=Some(Vptr b p);local_measured_load:Mem.load Mfloat32 m bm 0=Some(Vsingle y);local_yaw_load:Mem.load Mbool m byaw 0=Some(Vint Int.zero);
+ local_separated:env_separated e;local_free:LocalFreeable Execution.ge e m;local_fresh:FreshFrom e original;
+ local_output_write:Mem.valid_access m Mfloat32 bo 0 Writable;local_delta_write:Mem.valid_access m Mfloat32 bd 0 Writable;
+ local_bits:e!Source.___FLOAT_BITS=None;local_constrain:e!Source._constrain=None
+}.
+Definition local_vars:list(ident*type):=[(Source._pid,pid_pointer_type);(Source._measured,tfloat);(Source._isYawAngle,tbool);(Source._output,tfloat);(Source._delta,tfloat)].
+Definition local_params:list(ident*type):=[(Source._pid,pid_pointer_type);(Source._measured,tfloat);(Source._isYawAngle,tbool)].
+Lemma local_vars_nodup:NoDup(map fst local_vars).
+Proof. unfold local_vars;cbn;repeat constructor;simpl;intuition discriminate. Qed.
+Lemma pointer_access:forall m b,Mem.range_perm m b 0 8 Cur Freeable->Mem.valid_access m Mptr b 0 Writable.
+Proof. intros;split;[intros z RANGE;eapply Mem.perm_implies;[apply H;exact RANGE|constructor]|change(8|0);exists 0;lia]. Qed.
+Lemma bool_access:forall m b,Mem.range_perm m b 0 1 Cur Freeable->Mem.valid_access m Mbool b 0 Writable.
+Proof. intros;split;[intros z RANGE;eapply Mem.perm_implies;[apply H;exact RANGE|constructor]|change(1|0);exists 0;lia]. Qed.
+
+LP ALLOCATION CORE
+ assert(FREE:LocalFreeable FiveCrazyflieLPF2P.Execution.ge e ma).
+ { intros id q ty E;pose proof(Cexec.do_alloc_variables_sound FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original)as A;rewrite AL in A;cbn[fst snd]in A.
+ destruct(allocated_environment_origin FiveCrazyflieLPF2P.Execution.ge lp_vars original e ma A id q ty E)as[EQ|[EQ|[EQ|[EQ|BAD]]]];[| | | |contradiction].
+ - injection EQ as EI ET;subst id ty;rewrite P in E;injection E as EB;subst q;exact PP.
+ - injection EQ as EI ET;subst id ty;rewrite X in E;injection E as EB;subst q;exact PX.
+ - injection EQ as EI ET;subst id ty;rewrite D in E;injection E as EB;subst q;exact PD.
+ - injection EQ as EI ET;subst id ty;rewrite O in E;injection E as EB;subst q;exact PO. }
+ assert(FRESH:FreshFrom e original).
+ { intros q VB id ty E;pose proof(Cexec.do_alloc_variables_sound FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original)as A;rewrite AL in A;cbn[fst snd]in A.
+ destruct(allocated_environment_origin FiveCrazyflieLPF2P.Execution.ge lp_vars original e ma A id q ty E)as[EQ|[EQ|[EQ|[EQ|BAD]]]];[| | | |contradiction].
+ - injection EQ as EI ET;subst id ty;rewrite P in E;injection E as EB;subst q;exact(FP VB).
+ - injection EQ as EI ET;subst id ty;rewrite X in E;injection E as EB;subst q;exact(FX VB).
+ - injection EQ as EI ET;subst id ty;rewrite D in E;injection E as EB;subst q;exact(FD VB).
+ - injection EQ as EI ET;subst id ty;rewrite O in E;injection E as EB;subst q;exact(FO VB). }
+ assert(AP:Mem.valid_access ma Mptr bp 0 Writable)by(apply pointer_access;exact PP).
+ destruct(Mem.valid_access_store ma Mptr bp 0(Vptr b p)AP)as[mp SP].
+ assert(AX:Mem.valid_access mp Mfloat32 bx 0 Writable)by(eapply Mem.store_valid_access_1;[exact SP|apply access32;exact PX]).
+ destruct(Mem.valid_access_store mp Mfloat32 bx 0(Vsingle x)AX)as[m SX].
+ assert(LP:Mem.load Mptr m bp 0=Some(Vptr b p)).
+ { erewrite Mem.load_store_other by(exact SX||(left;exact NPX));erewrite Mem.load_store_same by exact SP;reflexivity. }
+ assert(LX:Mem.load Mfloat32 m bx 0=Some(Vsingle x))by(erewrite Mem.load_store_same by exact SX;reflexivity).
+ assert(FINALFREE:LocalFreeable FiveCrazyflieLPF2P.Execution.ge e m).
+ { intros id q ty LOOK z RANGE;eapply Mem.perm_store_1;[exact SX|];eapply Mem.perm_store_1;[exact SP|];apply(FREE id q ty LOOK);exact RANGE. }
+ assert(WD:Mem.valid_access m Mfloat32 bd 0 Writable)by(apply access32;exact(FINALFREE FiveCrazyflieLPF2P.Source._delay_element_0 bd tfloat D)).
+ assert(WO:Mem.valid_access m Mfloat32 bo 0 Writable)by(apply access32;exact(FINALFREE FiveCrazyflieLPF2P.Source._output bo tfloat O)).
+ assert(FRAME:OldFrame original m).
+ { constructor.
+ - intros ch q ofs VB;erewrite Mem.load_store_other by(exact SX||(left;intro EQ;subst q;exact(FX VB)));erewrite Mem.load_store_other by(exact SP||(left;intro EQ;subst q;exact(FP VB))).
+   pose proof(allocation_load_frame FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original ch q ofs VB)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros q ofs n VB;erewrite Mem.loadbytes_store_other by(exact SX||(left;intro EQ;subst q;exact(FX VB)));erewrite Mem.loadbytes_store_other by(exact SP||(left;intro EQ;subst q;exact(FP VB))).
+   pose proof(allocation_bytes_frame FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original q ofs n VB)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros ch q ofs perm VA;eapply Mem.store_valid_access_1;[exact SX|];eapply Mem.store_valid_access_1;[exact SP|];pose proof(allocation_access FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original ch q ofs perm VA)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros q VB;eapply Mem.store_valid_block_1;[exact SX|];eapply Mem.store_valid_block_1;[exact SP|];pose proof(allocation_valid_block FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original q VB)as KEEP;rewrite AL in KEEP;exact KEEP. }
+ assert(BITS:e!FiveCrazyflieLPF2P.Source.___FLOAT_BITS=None).
+ { pose proof(allocation_keeps_binding FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source.___FLOAT_BITS)as KEEP.
+ assert(NOT:~In FiveCrazyflieLPF2P.Source.___FLOAT_BITS(map fst lp_vars))by(vm_compute;intros[EQ|[EQ|[EQ|[EQ|BAD]]]];try discriminate;contradiction).
+ specialize(KEEP NOT);rewrite AL in KEEP;cbn[fst]in KEEP;rewrite PTree.gempty in KEEP;exact KEEP. }
+ assert(BIND:Cexec.sem_bind_parameters FiveCrazyflieLPF2P.Execution.ge Control.quiet e ma lp_params[Vptr b p;Vsingle x]=Some m).
+ { unfold lp_params;cbn[Cexec.sem_bind_parameters].
+ rewrite P,dec_eq_true;cbv[Cexec.do_assign_loc tfloat lp_pointer_type tptr noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite ?Ptrofs.unsigned_zero;rewrite ?zle_true by(change(8<=18446744073709551616);lia);rewrite SP.
+ rewrite X,dec_eq_true;cbv[Cexec.do_assign_loc tfloat lp_pointer_type tptr noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite ?Ptrofs.unsigned_zero;rewrite ?zle_true by(change(4<=18446744073709551616);lia);rewrite SX;reflexivity. }
+ exists e,ma,m,bp,bx,bd,bo;split;[reflexivity|split;[exact BIND|split;[constructor;assumption|exact FRAME]]].
+Qed.
+
+DEFINED TYPES

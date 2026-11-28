@@ -1,0 +1,129 @@
+File "/home/yangfp/five/crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FivePIDSupport/Memory.v", line 183, characters 9-20:
+Error:
+In environment
+e : PTree.tree (block * type)
+bp, b : block
+p : ptrofs
+j : nat
+mf : mem
+LOOK : e ! _pid = Some (bp, pid_pointer_type)
+LOAD : Mem.load Mptr mf bp 0 = Some (Vptr b p)
+J : (j < 16)%nat
+STEP :
+  Csem.step ge
+    (ExprState f_pidUpdate
+       (Eaddrof (address_res bp b p j PtrName) (tptr tfloat)) Kstop e mf)
+    E0
+    (ExprState f_pidUpdate
+       (Eaddrof
+          (Efield
+             (Evalof
+                (Ederef
+                   (Evalof (Eloc bp Ptrofs.zero Full pid_pointer_type)
+                      pid_pointer_type)
+                   pid_type)
+                pid_type)
+             match j with
+             | 1%nat => _error
+             | 2%nat => _prevMeasured
+             | 3%nat => _integ
+             | 4%nat => _deriv
+             | 5%nat => _kp
+             | 6%nat => _ki
+             | 7%nat => _kd
+             | 8%nat => _kff
+             | 9%nat => _outP
+             | 10%nat => _outI
+             | 11%nat => _outD
+             | 12%nat => _outFF
+             | 13%nat => _iLimit
+             | 14%nat => _outputLimit
+             | 15%nat => _dt
+             | _ => _desired
+             end tfloat)
+          (tptr tfloat))
+       Kstop e mf)
+r : string
+DS :
+  do_step ge none_callback none_callback quiet
+    (ExprState f_pidUpdate
+       (Eaddrof (address_res bp b p j PtrName) (tptr tfloat)) Kstop e mf) =
+  [TR r E0 (address_target f_pidUpdate e mf bp b p j PtrName)]
+EQ :
+  TR r E0
+    (ExprState f_pidUpdate
+       (Eaddrof (address_res bp b p j (address_next PtrName)) (tptr tfloat))
+       Kstop e mf) =
+  TR r E0
+    (ExprState f_pidUpdate
+       (Eaddrof
+          (Efield
+             (Evalof
+                (Ederef
+                   (Evalof (Eloc bp Ptrofs.zero Full pid_pointer_type)
+                      pid_pointer_type)
+                   pid_type)
+                pid_type)
+             match j with
+             | 1%nat => _error
+             | 2%nat => _prevMeasured
+             | 3%nat => _integ
+             | 4%nat => _deriv
+             | 5%nat => _kp
+             | 6%nat => _ki
+             | 7%nat => _kd
+             | 8%nat => _kff
+             | 9%nat => _outP
+             | 10%nat => _outI
+             | 11%nat => _outD
+             | 12%nat => _outFF
+             | 13%nat => _iLimit
+             | 14%nat => _outputLimit
+             | 15%nat => _dt
+             | _ => _desired
+             end tfloat)
+          (tptr tfloat))
+       Kstop e mf)
+QUIET :
+  quiet_expr (Eaddrof (address_res bp b p j PtrName) (tptr tfloat)) = true
+SIL :
+  silent_state ge
+    (ExprState f_pidUpdate
+       (Eaddrof (address_res bp b p j PtrName) (tptr tfloat)) Kstop e mf)
+CB :
+  callback_free_state
+    (ExprState f_pidUpdate
+       (Eaddrof (address_res bp b p j PtrName) (tptr tfloat)) Kstop e mf)
+Unable to unify
+ "match ?st with
+  | FieldLocation =>
+      Eloc b (Ptrofs.add p (Ptrofs.repr (float_offset j))) Full tfloat
+  | _ => Efield (object_res bp b p ?st) (nth j field_ids _desired) tfloat
+  end"
+with
+ "Efield
+    (Evalof
+       (Ederef
+          (Evalof (Eloc bp Ptrofs.zero Full pid_pointer_type)
+             pid_pointer_type)
+          pid_type)
+       pid_type)
+    match j with
+    | 1%nat => _error
+    | 2%nat => _prevMeasured
+    | 3%nat => _integ
+    | 4%nat => _deriv
+    | 5%nat => _kp
+    | 6%nat => _ki
+    | 7%nat => _kd
+    | 8%nat => _kff
+    | 9%nat => _outP
+    | 10%nat => _outI
+    | 11%nat => _outD
+    | 12%nat => _outFF
+    | 13%nat => _iLimit
+    | 14%nat => _outputLimit
+    | 15%nat => _dt
+    | _ => _desired
+    end tfloat".
+

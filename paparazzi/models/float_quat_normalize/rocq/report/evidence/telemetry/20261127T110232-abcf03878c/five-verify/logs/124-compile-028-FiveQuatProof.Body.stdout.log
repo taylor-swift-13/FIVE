@@ -1,0 +1,46 @@
+1 goal
+  
+  original : mem
+  e : env
+  m : mem
+  bp, bn, b : block
+  p : ptrofs
+  r : float32
+  i : nat
+  L : Live original e m bp bn b p r
+  I : (i < 4)%nat
+  QM : QMemory m b p
+  x : float32
+  RD : Mem.load Mfloat32 m b (offset p i) = Some (Vsingle x)
+  PL :
+    PureDenotation.pure_lval QE.ge e m (field i) =
+    Some (b, Ptrofs.add p (Ptrofs.repr (4 * Z.of_nat i)), Full)
+  R :
+    PureDenotation.pure_rval QE.ge e m
+      (Ebinop Odiv (Evalof (field i) tfloat) nr tfloat) =
+    Some (Vsingle (Float32.div x r))
+  mf : mem
+  ST :
+    Mem.store Mfloat32 m b (offset p i) (Vsingle (Float32.div x r)) = Some mf
+  ============================
+  match
+    sem_cast (Vsingle (Float32.div x r))
+      (Tfloat F32 {| attr_volatile := false; attr_alignas := None |})
+      (Tfloat F32 {| attr_volatile := false; attr_alignas := None |}) m
+  with
+  | Some vc =>
+      match
+        match
+          (if zle (offset p i + size_chunk Mfloat32) Ptrofs.modulus
+           then Mem.store Mfloat32 m b (offset p i) vc
+           else None)
+        with
+        | Some m' => Some (PureDenotation.quiet_world, E0, m', vc)
+        | None => None
+        end
+      with
+      | Some (_, _, mf0, vf) => Some (vf, mf0)
+      | None => None
+      end
+  | None => None
+  end = Some (Vsingle (Float32.div x r), mf)

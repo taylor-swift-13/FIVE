@@ -1,0 +1,144 @@
+INRED:
+(In (TR rule trace next)
+   [TR "red_var_global" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall
+                  (Evalof (Eloc bit_block Ptrofs.zero Full bit_type) bit_type)
+                  (Econs (Evalof (Evar id tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m);
+    TR "red_var_local" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall (Evalof (Evar ___FLOAT_BITS bit_type) bit_type)
+                  (Econs (Evalof (Eloc b Ptrofs.zero Full tfloat) tfloat)
+                     Enil)
+                  tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m)])
+INRED:
+(In (TR rule trace next)
+   [TR "red_rvalof" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Evalof (Evar id tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m);
+    TR "red_var_local" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall
+                  (Evalof (Eloc bit_block Ptrofs.zero Full bit_type) bit_type)
+                  (Econs (Evalof (Eloc b Ptrofs.zero Full tfloat) tfloat)
+                     Enil)
+                  tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m)])
+INRED:
+(In (TR rule trace next)
+   [TR "red_var_local" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Evalof (Eloc b Ptrofs.zero Full tfloat) tfloat)
+                     Enil)
+                  tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m)])
+INRED:
+(In (TR rule trace next)
+   [TR "red_rvalof" E0
+      (ExprState f
+         (Ebinop Ogt
+            (Ebinop Oand
+               (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+                  (Econs (Eval (Vsingle x) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+            (Eval (Vint (Int.repr 2139095040)) tint) tint)
+         k e m)])
+INRED:
+(In (TR rule trace next)
+   (map (expr_final_state f k e)
+      (map
+         (fun z : (expr -> expr) * reduction =>
+          (fun x : expr =>
+           Ebinop Ogt (fst z x) (Eval (Vint (Int.repr 2139095040)) tint) tint,
+           snd z))
+         (map
+            (fun z : (expr -> expr) * reduction =>
+             (fun x : expr =>
+              Ebinop Oand (fst z x) (Eval (Vint (Int.repr 2147483647)) tint)
+                tuint,
+              snd z))
+            match
+              match sem_cast (Vsingle x) tfloat tfloat m with
+              | Some v => Some [v]
+              | None => None
+              end
+            with
+            | Some vargs =>
+                if type_eq bit_type (Tfunction [tfloat] tuint cc_default)
+                then
+                 topred
+                   (Callred "red_call" (Internal f___FLOAT_BITS) vargs tuint
+                      m)
+                else stuck
+            | None => stuck
+            end ++
+          []) ++
+       [])))
+DAG frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop Ogt
+         (Ebinop Oand
+            (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+               (Econs (Eval (Vsingle x) tfloat) Enil) tuint)
+            (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+         (Eval (Vint (Int.repr 2139095040)) tint) tint)
+      k e m))
+DAG frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop Ogt
+         (Ebinop Oand
+            (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+               (Econs (Evalof (Eloc b Ptrofs.zero Full tfloat) tfloat) Enil)
+               tuint)
+            (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+         (Eval (Vint (Int.repr 2139095040)) tint) tint)
+      k e m))
+DAG frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop Ogt
+         (Ebinop Oand
+            (Ecall (Eval (Vptr bit_block Ptrofs.zero) bit_type)
+               (Econs (Evalof (Evar id tfloat) tfloat) Enil) tuint)
+            (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+         (Eval (Vint (Int.repr 2139095040)) tint) tint)
+      k e m))
+DAG frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop Ogt
+         (Ebinop Oand
+            (Ecall
+               (Evalof (Eloc bit_block Ptrofs.zero Full bit_type) bit_type)
+               (Econs (Evalof (Evar id tfloat) tfloat) Enil) tuint)
+            (Eval (Vint (Int.repr 2147483647)) tint) tuint)
+         (Eval (Vint (Int.repr 2139095040)) tint) tint)
+      k e m))
+DAG frontier: (total ge Q (ExprState f (nan_test id) k e m))

@@ -1,0 +1,249 @@
+FILE prepare/source/float_quat_normalize.c
+/*
+ * Copyright (C) 2008-2014 The Paparazzi Team
+ *
+ * This file is part of paparazzi.
+ *
+ * paparazzi is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * paparazzi is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with paparazzi; see the file COPYING.  If not, see
+ * <http://www.gnu.org/licenses/>.
+ */
+
+/* Selected Paparazzi entry. Only its static-inline linkage is exposed.
+ * sqrtf is explicitly rebound to the frozen software C implementation.
+ * Original source snapshots are outside this compilation directory. */
+#include <float.h>
+#include "quat_types.h"
+#include "five_sqrtf.c"
+
+#define sqrtf five_sqrtf
+
+static inline float float_quat_norm(const struct FloatQuat *q)
+{
+  return sqrtf(SQUARE(q->qi) + SQUARE(q->qx) +  SQUARE(q->qy) + SQUARE(q->qz));
+}
+
+void float_quat_normalize(struct FloatQuat *q)
+{
+  float qnorm = float_quat_norm(q);
+  if (qnorm > FLT_MIN) {
+    q->qi = q->qi / qnorm;
+    q->qx = q->qx / qnorm;
+    q->qy = q->qy / qnorm;
+    q->qz = q->qz / qnorm;
+  }
+}
+
+#undef sqrtf
+
+FILE prepare/source/five_sqrtf.c
+/* FIVE deterministic software sqrtf: integer restoring square root.
+ * Target: IEEE binary32 float and uint32_t/uint64_t; nearest-even result.
+ * NaNs retain sign/payload and are quieted; negative nonzero values produce
+ * 0x7fc00000; signed zero is preserved. No libm or floating arithmetic.
+ *
+ * Normalize x = mantissa * 2^(exponent-23) with even exponent. The radicand
+ * mantissa*2^23 has fewer than 49 bits. Twenty-four restoring steps obtain
+ * floor(sqrt(radicand)) and its remainder. Rounding upward iff remainder
+ * exceeds the integer root selects the nearest significand: the squared
+ * half-integer threshold is root^2 + root + 1/4, so an integer radicand
+ * cannot be a tie. This explanation is not a Rocq accuracy theorem.
+ */
+#include <stdint.h>
+
+union FiveSqrtBits { float f; uint32_t u; };
+
+#define FIVE_NORMALIZE_STEP \
+  { \
+    if (mantissa < 0x00800000U) { \
+      mantissa = mantissa << 1; \
+      exponent = exponent - 1; \
+    } \
+  }
+
+#define FIVE_RESTORE_STEP(shift) \
+  { \
+    pair = (uint32_t)((radicand >> (shift)) & 3ULL); \
+    remainder = (remainder << 2) | pair; \
+    trial = (root << 2) | 1U; \
+    if (remainder >= trial) { \
+      remainder = remainder - trial; \
+      root = (root << 1) | 1U; \
+    } else { \
+      root = root << 1; \
+    } \
+  }
+
+static float five_sqrtf(float x)
+{
+  union FiveSqrtBits view;
+  uint32_t magnitude;
+  uint32_t exponent_bits;
+  uint32_t mantissa;
+  int exponent;
+  int result_exponent;
+  uint64_t radicand;
+  uint32_t pair;
+  uint32_t remainder;
+  uint32_t trial;
+  uint32_t root;
+
+  view.f = x;
+  magnitude = view.u & 0x7fffffffU;
+  if (magnitude > 0x7f800000U) {
+    view.u = view.u | 0x00400000U;
+    return view.f;
+  }
+  if (magnitude == 0U) {
+    return x;
+  }
+  if ((view.u & 0x80000000U) != 0U) {
+    view.u = 0x7fc00000U;
+    return view.f;
+  }
+  if (magnitude == 0x7f800000U) {
+    return x;
+  }
+
+  exponent_bits = magnitude >> 23;
+  mantissa = magnitude & 0x007fffffU;
+  if (exponent_bits == 0U) {
+    exponent = -126;
+    FIVE_NORMALIZE_STEP /*  1 */
+    FIVE_NORMALIZE_STEP /*  2 */
+    FIVE_NORMALIZE_STEP /*  3 */
+    FIVE_NORMALIZE_STEP /*  4 */
+    FIVE_NORMALIZE_STEP /*  5 */
+    FIVE_NORMALIZE_STEP /*  6 */
+    FIVE_NORMALIZE_STEP /*  7 */
+    FIVE_NORMALIZE_STEP /*  8 */
+    FIVE_NORMALIZE_STEP /*  9 */
+    FIVE_NORMALIZE_STEP /* 10 */
+    FIVE_NORMALIZE_STEP /* 11 */
+    FIVE_NORMALIZE_STEP /* 12 */
+    FIVE_NORMALIZE_STEP /* 13 */
+    FIVE_NORMALIZE_STEP /* 14 */
+    FIVE_NORMALIZE_STEP /* 15 */
+    FIVE_NORMALIZE_STEP /* 16 */
+    FIVE_NORMALIZE_STEP /* 17 */
+    FIVE_NORMALIZE_STEP /* 18 */
+    FIVE_NORMALIZE_STEP /* 19 */
+    FIVE_NORMALIZE_STEP /* 20 */
+    FIVE_NORMALIZE_STEP /* 21 */
+    FIVE_NORMALIZE_STEP /* 22 */
+    FIVE_NORMALIZE_STEP /* 23 */
+  } else {
+    exponent = (int)exponent_bits - 127;
+    mantissa = mantissa | 0x00800000U;
+  }
+  if (exponent % 2 != 0) {
+    mantissa = mantissa << 1;
+    exponent = exponent - 1;
+  }
+  radicand = (uint64_t)mantissa << 23;
+  remainder = 0U;
+  root = 0U;
+  FIVE_RESTORE_STEP(46)
+  FIVE_RESTORE_STEP(44)
+  FIVE_RESTORE_STEP(42)
+  FIVE_RESTORE_STEP(40)
+  FIVE_RESTORE_STEP(38)
+  FIVE_RESTORE_STEP(36)
+  FIVE_RESTORE_STEP(34)
+  FIVE_RESTORE_STEP(32)
+  FIVE_RESTORE_STEP(30)
+  FIVE_RESTORE_STEP(28)
+  FIVE_RESTORE_STEP(26)
+  FIVE_RESTORE_STEP(24)
+  FIVE_RESTORE_STEP(22)
+  FIVE_RESTORE_STEP(20)
+  FIVE_RESTORE_STEP(18)
+  FIVE_RESTORE_STEP(16)
+  FIVE_RESTORE_STEP(14)
+  FIVE_RESTORE_STEP(12)
+  FIVE_RESTORE_STEP(10)
+  FIVE_RESTORE_STEP(8)
+  FIVE_RESTORE_STEP(6)
+  FIVE_RESTORE_STEP(4)
+  FIVE_RESTORE_STEP(2)
+  FIVE_RESTORE_STEP(0)
+  if (remainder > root) {
+    root = root + 1U;
+  }
+  result_exponent = exponent / 2 + 127;
+  if (root == 0x01000000U) {
+    root = root >> 1;
+    result_exponent = result_exponent + 1;
+  }
+  view.u = ((uint32_t)result_exponent << 23) | (root & 0x007fffffU);
+  return view.f;
+}
+
+#undef FIVE_NORMALIZE_STEP
+#undef FIVE_RESTORE_STEP
+
+REFERENCE examples/models/sum3/cbmc/harness.c #include <stdint.h>
+#include <string.h>
+extern float sum3(float, float, float);
+extern float nondet_float(void);
+int main(void) {
+  float a=nondet_float(), b=nondet_float(), c=nondet_float();
+  (void)sum3(a,b,c);
+  float result=sum3(16777216.0f,1.0f,-16777216.0f);
+  uint32_t bits;
+  memcpy(&bits,&result,sizeof bits);
+  __CPROVER_assert(bits==UINT32_C(0), "sum3 result bits");
+  return 0;
+}
+
+REFERENCE paparazzi/models/float_mat_inv_2d/cbmc/harness.c #include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+bool float_mat_inv_2d(float out[4], const float in[4]);
+extern float nondet_float(void);
+int main(void) {
+  float arbitrary[4];
+  arbitrary[0] = nondet_float();
+  arbitrary[1] = nondet_float();
+  arbitrary[2] = nondet_float();
+  arbitrary[3] = nondet_float();
+  struct { uint32_t before; float value[4]; uint32_t after; } guarded = {.before=0x12345678u, .after=0x9abcdef0u};
+  bool arbitrary_status = float_mat_inv_2d(guarded.value, arbitrary);
+  __CPROVER_assert(arbitrary_status == 0 || arbitrary_status == 1, "return status is boolean for arbitrary binary32 matrix");
+  __CPROVER_assert(guarded.before == 0x12345678u && guarded.after == 0x9abcdef0u, "arbitrary matrix call preserves surrounding frame words");
+  float base[4] = {1.0f, 0.0f, 0.0f, 1.0f};
+  float small[4] = {0x1p-8f, 0.0f, 0.0f, 0x1p-8f};
+  float large[4] = {0x1p100f, 0.0f, 0.0f, 0x1p100f};
+  float base_out[4] = {17.0f, 0.0f, 0.0f, 17.0f};
+  float small_out[4] = {17.0f, 0.0f, 0.0f, 17.0f};
+  float large_out[4] = {17.0f, 0.0f, 0.0f, 17.0f};
+  uint32_t base_words[4], small_before[4], small_after[4], large_words[4];
+  memcpy(small_before, small_out, sizeof small_out);
+  bool base_status = float_mat_inv_2d(base_out, base);
+  bool small_status = float_mat_inv_2d(small_out, small);
+  bool large_status = float_mat_inv_2d(large_out, large);
+  memcpy(base_words, base_out, sizeof base_out);
+  memcpy(small_after, small_out, sizeof small_out);
+  memcpy(large_words, large_out, sizeof large_out);
+  __CPROVER_assert(base_status == 0, "identity call succeeds");
+  __CPROVER_assert(base_words[0] == 0x3f800000u && base_words[1] == 0x80000000u && base_words[2] == 0x80000000u && base_words[3] == 0x3f800000u, "identity exact signedzero output bits");
+  __CPROVER_assert(small_status == 1, "small conditionone diagonal call rejects");
+  __CPROVER_assert(small_before[0] == small_after[0] && small_before[1] == small_after[1] && small_before[2] == small_after[2] && small_before[3] == small_after[3], "rejected call preserves every output byte");
+  __CPROVER_assert(large_status == 0, "finite large diagonal call reports success");
+  __CPROVER_assert(large_words[0] == 0x00000000u && large_words[1] == 0x80000000u && large_words[2] == 0x80000000u && large_words[3] == 0x00000000u, "overflow determinant exact signedzero output bits");
+  __CPROVER_assert(base_status == small_status, "positive scaling preserves inverse status");
+  float residual = large[0] * large_out[0] - 1.0f;
+  __CPROVER_assert(large_status != 0 || (residual > -0.5f && residual < 0.5f), "successful wellconditioned inverse has residual component below half");
+  return 0;
+}
+

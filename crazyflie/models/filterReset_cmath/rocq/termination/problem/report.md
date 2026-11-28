@@ -1,0 +1,5 @@
+All original Csem successors from the declared filterReset entry are accessible (Acc), so every execution terminates.
+
+Arguments are a pointer to a valid writable 96-byte PID object with arbitrary 23 typed binary32 fields, arbitrary binary32 samplingRate, positive finite cutoffFreq, and enableDFilter=true. The frozen explicit C-math implementation is used; there is no MathInterface/library-behavior premise. The raw generated model retains all inputs and branches. The theorem does not claim safety for invalid pointers or every unguarded call configuration.
+
+Proof.v aliases the independently certified complete-reset result. Its exact GoalBinding, installed CompCert hashes, current source/compiled snapshots, Print Assumptions and kernel receipt are retained here. The shared proof stage is runs/20261126T085438-3550ff9cbd/five-rocq; its cost is counted once, not separately for this alias. Semantic target: CompCert 3.17 Csem/Cexec, x86-64 Linux little endian binary32 RNE. Inherited classical-real/extensionality and CompCert semantic parameters remain explicit; no new axiom or admitted theorem. Stock libm is a separate unproved configuration; CBMC not_run.

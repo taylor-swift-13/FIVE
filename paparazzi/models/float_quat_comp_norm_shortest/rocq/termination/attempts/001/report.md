@@ -1,0 +1,15 @@
+# termination: attempt 001
+
+Proved. For every machine argument list and every CompCert memory, Acc covers every possible original Csem successor. The checked target-block rank covers comp_norm_shortest -> comp/wrap/normalize -> norm -> concrete software sqrt. Invalid/stuck calls terminate too; normal return under the valid object domain follows from the separate NoError theorem.
+
+[Exact frozen specification](../../problem/Spec.v) · [Proof](Proof.v) · [Reproducible checker](check.py) · [Current exact goal validation](evidence/goal-validation.json) · [Independent kernel receipt](evidence/kernel-evidence.json) · [Input provenance](provenance.json) · [Shared recorded costs](costs.json) · [Actual runtime](evidence/runtime-metadata.json).
+
+Method: all-successor Total trees over original Csem, actual pointer allocation/binding/free, source-identical arithmetic and function-body shape lemmas, original mixed binary32/binary64 sign comparison, generic aligned float-store preservation for overlapping initialized quaternion ranges, and continuation-aware composition of the three original calls. Termination is a strict target-aware well-founded rank. No selected execution strategy, finite sample or fuel bound substitutes for the requested goals.
+
+Fresh full 59-module compilation, exact typed GoalBinding, Print Assumptions and independent rocq check -silent passed. Failed development iterations are retained with their immutable source snapshots and metered commands. The prepared C, headers and explicit concrete software sqrt binding are unchanged across stages. Source/spec/import hashes and compiled snapshot paths are in provenance and the checked source index.
+
+Target: CompCert 3.17 x86-64 Linux LP64, little-endian, IEEE binary32 round-to-nearest ties-to-even. Memory is original CompCert blocks/offsets, permissions, memval and Mem.loadbytes. The auxiliary Except frame preserves all old accesses, initialized writable quaternion regions, and loads in other blocks; it does not claim numerical values in the output block remain unchanged. Exact Cexec/Csem correspondence preserves the entire actual state, including write prefixes and byte observations. No library/native-hardware equivalence, unit norm, composition-accuracy relation or CBMC recheck was requested or proved.
+
+Inherited assumptions: ClassicalDedekindReals.sig_not_dec, ClassicalDedekindReals.sig_forall_dec, Classical_Prop.classic, FunctionalExtensionality.functional_extensionality_dep, and original CompCert Events.external_functions_sem/inline_assembly_sem. Exact theorem-specific lists are in the shared source-and-assumptions audit. No new unproved declaration is used.
+
+Actual actor gpt-6.1-sol/high (reference default medium differs). No secondary worker or relabeling. Cost values cover one shared verification run, including analysis, failed iterations, compilation and independent kernel checks; count that run once across both attempts. Launched-tool CPU/RSS exclude model-service/desktop memory and may miss short sampled peaks.

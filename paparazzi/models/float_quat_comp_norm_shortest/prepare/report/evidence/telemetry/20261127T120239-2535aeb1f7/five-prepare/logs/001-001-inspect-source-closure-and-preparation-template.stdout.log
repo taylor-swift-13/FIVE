@@ -1,0 +1,349 @@
+{
+  "schema": "five-source-bindings/1",
+  "entry": "float_quat_normalize",
+  "entry_signature": "void float_quat_normalize(struct FloatQuat *q)",
+  "source": "prepare/source/float_quat_normalize.c",
+  "sha256": "7273366c7b1abe50f1a5e9ad8e8f0e2c12e6ec108d3af3af29e1fb8fb5a10511",
+  "original_sources": [
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.h"
+    },
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "snapshot": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra.h"
+    },
+    {
+      "repository": "https://github.com/paparazzi/paparazzi",
+      "commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "path": "COPYING",
+      "sha256": "1ca3e8f71b7de618968e7ea9fe47822d9e704dc476aef8544033abedec355225",
+      "snapshot": "prepare/report/evidence/upstream/COPYING"
+    }
+  ],
+  "prepared_source": {
+    "path": "prepare/source/float_quat_normalize.c",
+    "sha256": "7273366c7b1abe50f1a5e9ad8e8f0e2c12e6ec108d3af3af29e1fb8fb5a10511"
+  },
+  "dependencies": [
+    {
+      "path": "prepare/source/quat_types.h",
+      "sha256": "ec6b5660924733cd4f232de954dbb44379ca3112ef2499cd2542d6927884ee9f",
+      "role": "Exact upstream selected type and SQUARE macro"
+    },
+    {
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "role": "Explicit fixed internal software sqrt binding"
+    },
+    {
+      "path": "prepare/source/stdint.h",
+      "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817",
+      "role": "Frozen target LP64 typedefs used by software sqrt"
+    },
+    {
+      "path": "prepare/source/float.h",
+      "sha256": "05753fdb9a5dea118763427e08e893a83b02baac658c890b9ab063dcf603e793",
+      "role": "Unchanged CompCert 3.17 target header; FLT_MIN=0x1p-126F"
+    }
+  ],
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "preprocessor_arguments": [
+    "-Iprepare/source"
+  ],
+  "compilation_options": {
+    "gcc": [
+      "-std=c99",
+      "-m64",
+      "-fno-fast-math",
+      "-ffp-contract=off"
+    ],
+    "compcert": [
+      "-O0"
+    ],
+    "source_semantics": "No fast-math, reassociation or replacement of float division by reciprocal multiplication."
+  },
+  "external_call_bindings": [
+    {
+      "original": "sqrtf",
+      "actual": "five_sqrtf",
+      "kind": "explicit fixed internal C implementation",
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "provenance": {
+        "repository": "https://github.com/taylor-swift-13/FIVE",
+        "source_path": "paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c",
+        "source_commit": "93a135b3ca7d1c256931a20a242d9872437181a5",
+        "source_git_blob": "f849fe325554b32f74bfff3719bab8b5200c8094"
+      },
+      "implementation_verified": false,
+      "correspondence": "No original-libm/IEEE correct-rounding equivalence theorem is claimed. The same actual prepared C must feed CBMC and CompCert."
+    }
+  ],
+  "call_closure": {
+    "entry": "float_quat_normalize",
+    "function_definitions": [
+      "float_quat_normalize",
+      "float_quat_norm",
+      "five_sqrtf"
+    ],
+    "external_calls_after_preparation": [],
+    "function_pointers": [],
+    "globals": [],
+    "runtime_branches": "Original norm > FLT_MIN guard and software-sqrt exceptional/normal branches all retained; no input clipping.",
+    "complete_for_selected_binding": true
+  },
+  "external_environment": [],
+  "input_restrictions_added": [],
+  "unresolved_dependencies": [],
+  "extraction": {
+    "path": "prepare/extraction.json",
+    "sha256": "139273786c3d333d2da3b03a07b612dadea73bc0469efe8731d09dac4537e887"
+  },
+  "correspondence_obligations": [
+    "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+    "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+    "No model, CBMC property, safety proof, termination proof or normalization accuracy property is produced by this prepare-only request.",
+    "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+    "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+  ]
+}
+/*
+ * Copyright (C) 2008-2014 The Paparazzi Team
+ *
+ * This file is part of paparazzi.
+ *
+ * paparazzi is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * paparazzi is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with paparazzi; see the file COPYING.  If not, see
+ * <http://www.gnu.org/licenses/>.
+ */
+
+/* Selected Paparazzi entry. Only its static-inline linkage is exposed.
+ * sqrtf is explicitly rebound to the frozen software C implementation.
+ * Original source snapshots are outside this compilation directory. */
+#include <float.h>
+#include "quat_types.h"
+#include "five_sqrtf.c"
+
+#define sqrtf five_sqrtf
+
+static inline float float_quat_norm(const struct FloatQuat *q)
+{
+  return sqrtf(SQUARE(q->qi) + SQUARE(q->qx) +  SQUARE(q->qy) + SQUARE(q->qz));
+}
+
+void float_quat_normalize(struct FloatQuat *q)
+{
+  float qnorm = float_quat_norm(q);
+  if (qnorm > FLT_MIN) {
+    q->qi = q->qi / qnorm;
+    q->qx = q->qx / qnorm;
+    q->qy = q->qy / qnorm;
+    q->qz = q->qz / qnorm;
+  }
+}
+
+#undef sqrtf
+/*
+ * Copyright (C) 2008-2011  Antoine Drouin
+ *               2008-2014  The Paparazzi Team
+ *
+ * This file is part of paparazzi.
+ *
+ * paparazzi is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * paparazzi is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with paparazzi; see the file COPYING.  If not, see
+ * <http://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Copyright (C) 2008-2014 The Paparazzi Team
+ *
+ * This file is part of paparazzi.
+ *
+ * paparazzi is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * paparazzi is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with paparazzi; see the file COPYING.  If not, see
+ * <http://www.gnu.org/licenses/>.
+ */
+
+/* Exact selected FloatQuat and SQUARE definitions; see extraction.json. */
+#ifndef FIVE_QUAT_NORMALIZE_TYPES_H
+#define FIVE_QUAT_NORMALIZE_TYPES_H
+
+#define SQUARE(_a) ((_a)*(_a))
+
+struct FloatQuat {
+  float qi;
+  float qx;
+  float qy;
+  float qz;
+};
+
+#endif
+ *
+ */
+
+void float_quat_comp(struct FloatQuat *a2c, const struct FloatQuat *a2b, const struct FloatQuat *b2c)
+{
+  a2c->qi = a2b->qi * b2c->qi - a2b->qx * b2c->qx - a2b->qy * b2c->qy - a2b->qz * b2c->qz;
+  a2c->qx = a2b->qi * b2c->qx + a2b->qx * b2c->qi + a2b->qy * b2c->qz - a2b->qz * b2c->qy;
+  a2c->qy = a2b->qi * b2c->qy - a2b->qx * b2c->qz + a2b->qy * b2c->qi + a2b->qz * b2c->qx;
+  a2c->qz = a2b->qi * b2c->qz + a2b->qx * b2c->qy - a2b->qy * b2c->qx + a2b->qz * b2c->qi;
+}
+
+void float_quat_comp_inv(struct FloatQuat *a2b, const struct FloatQuat *a2c, const struct FloatQuat *b2c)
+{
+  a2b->qi =  a2c->qi * b2c->qi + a2c->qx * b2c->qx + a2c->qy * b2c->qy + a2c->qz * b2c->qz;
+  a2b->qx = -a2c->qi * b2c->qx + a2c->qx * b2c->qi - a2c->qy * b2c->qz + a2c->qz * b2c->qy;
+  a2b->qy = -a2c->qi * b2c->qy + a2c->qx * b2c->qz + a2c->qy * b2c->qi - a2c->qz * b2c->qx;
+  a2b->qz = -a2c->qi * b2c->qz - a2c->qx * b2c->qy + a2c->qy * b2c->qx + a2c->qz * b2c->qi;
+}
+
+void float_quat_inv_comp(struct FloatQuat *b2c, const struct FloatQuat *a2b, const struct FloatQuat *a2c)
+{
+  b2c->qi = a2b->qi * a2c->qi + a2b->qx * a2c->qx + a2b->qy * a2c->qy + a2b->qz * a2c->qz;
+  b2c->qx = a2b->qi * a2c->qx - a2b->qx * a2c->qi - a2b->qy * a2c->qz + a2b->qz * a2c->qy;
+  b2c->qy = a2b->qi * a2c->qy + a2b->qx * a2c->qz - a2b->qy * a2c->qi - a2b->qz * a2c->qx;
+  b2c->qz = a2b->qi * a2c->qz - a2b->qx * a2c->qy + a2b->qy * a2c->qx - a2b->qz * a2c->qi;
+}
+
+void float_quat_comp_norm_shortest(struct FloatQuat *a2c, const struct FloatQuat *a2b, const struct FloatQuat *b2c)
+{
+  float_quat_comp(a2c, a2b, b2c);
+  float_quat_wrap_shortest(a2c);
+  float_quat_normalize(a2c);
+}
+
+void float_quat_comp_inv_norm_shortest(struct FloatQuat *a2b, const struct FloatQuat *a2c, const struct FloatQuat *b2c)
+{
+  float_quat_comp_inv(a2b, a2c, b2c);
+  float_quat_wrap_shortest(a2b);
+  float_quat_normalize(a2b);
+}
+
+void float_quat_inv_comp_norm_shortest(struct FloatQuat *b2c, const struct FloatQuat *a2b, const struct FloatQuat *a2c)
+{
+  float_quat_inv_comp(b2c, a2b, a2c);
+    q->qz = q->qz / qnorm;
+  }
+}
+
+static inline void float_quat_invert(struct FloatQuat *qo, const struct FloatQuat *qi)
+{
+  QUAT_INVERT(*qo, *qi);
+}
+
+static inline void float_quat_wrap_shortest(struct FloatQuat *q)
+{
+  if (q->qi < 0.) {
+    QUAT_EXPLEMENTARY(*q, *q);
+  }
+}
+
+#define FLOAT_QUAT_EXTRACT(_vo, _qi) QUAT_EXTRACT_Q(_vo, _qi)
+# CompCert 生成与规约映射契约
+
+本契约用于 five-align 的生成/映射交付。实际证明归 five-rocq，最终验收归 five-verify；详见 [证明证据与验收](../../five-verify/references/proof-evidence.md)。
+
+## 导出与来源审计
+
+```sh
+source scripts/env.sh
+python3 scripts/compcert-align.py export --source path/to/code.c \
+  --function f_function_name --output _build/compcert/case \
+  --namespace CaseName --request path/to/request.json --session SESSION_JSONL
+python3 scripts/compcert-align.py audit \
+  --manifest _build/compcert/case/compcert-manifest.json
+```
+
+`--include-dir`、`--define` 可重复。固定实际 CompCert 安装配置，当前是 x86-64 Linux 小端。request 的 purpose 为 execution-translation，execution_backend 为 compcert-csyntax-cexec，target 与 manifest 一致，domain 表示全部机器输入/状态。生成阶段不会把 request 改成有限输入表。
+
+导出保留原 C、完整预处理、Source.v、原始 Cexec 的 Execution.v、Extraction.v，并自动生成 `proof/Precondition.v`、`proof/Obligations.v`、`proof/Proofs.v`。manifest 绑定文件、工具、CompCert 语义依赖及真实命令。generated/来源审计通过表示生成步骤完成，coverage 和程序性质仍可为 pending。
+
+audit 从原 C/头文件重新导出，比较预处理、AST、包装和依赖。只忽略 `Info.source_file` 文件名元数据；不能规范化运算、类型或其他 AST 内容。源码、工具、头文件、模型、前条件或证明变化后重新绑定证据，不能只替换 hash 沿用旧证明结论。
+
+## 前条件与待证目标
+
+已有 Csyntax 模型可单独生成：
+
+```sh
+python3 scripts/generate-obligations.py \
+  --source-module CaseName.Source --function f_function_name \
+  --precondition-module CaseName.proof.Precondition \
+  --output model/proof/Obligations.v
+```
+
+省略 `--precondition` 表示具体条件待填写；只给出 `list val -> mem -> Prop` 接口，两个目标以条件为显式参数。已由用户/上游明确提供谓词时可以用 `--precondition NAME` 引用，不能自行补全或加强。重生成保留已有前条件和证明，自动目标冲突时报错。Rocq 编译映射模型命名空间以及 `shared/` 到 `FiveShared`。
+
+无错误是所有 Csem 可达状态均非“非正常返回且 nostep”；终止性为 Csem 全后继的 `Acc`。两者没有 fuel 限制，也不要求直接计算模型。manifest 的 `generated_obligations` 记录前条件待填写/复核、目标未证明及生成器/通用定义 hash。声明编译和 kernel check 不代表程序性质成立。
+
+entry 和 transitions 仍覆盖原始机器参数/内存及全部后继。清点调用、外部环境、事件/世界和正常/错误/字节观察，将覆盖缺口转换为明确待证义务。closed_transitions 不能用于尚未建立相容性证明的外部或带事件环境。对应定理、适配器证明和函数性质由 five-rocq 完成。
+
+## CBMC → Rocq 映射交接
+
+有 CBMC 输入时交付 `spec-map.json`，schema 为 `five-cbmc-rocq-map/1`：
+
+- `request_sha256`、`backend_manifest_sha256`：同一原始请求与模型。
+- `verification_method`：`traditional-bounded-model-checking`。
+- `cbmc_run`、`cbmc_command_id`、`cbmc_json`、`cbmc_input_sha256`：绑定真实 CBMC 命令、原始结果、C/harness，不自行生成新的属性 ID。
+- `properties`：每个实际 property ID 一项；保留 `cbmc_status`、`scope`（原前条件、位置、内存、调用/展开范围、观察方式）、`rocq_goal`（模块符号和声明文件），以及输入/状态/观察对应关系。
+- 每项 `mapping_status` 为 `mapped` 或 `mapping-gap`，`proof_status` 为 `pending`；缺口列 `gaps`。真实 FAILURE 附原始 trace 引用及已知位/字节信息，未知部分明确标注。不得以映射完成代表属性已证明。
+
+无 CBMC 输入时 report 中记 not_applicable，不制造空重验结果。五类信息缺失（属性、输入、程序位置、范围、观察）时列 mapping-gap，不用同名断言代替映射。
+
+five-rocq 消费映射并完成独立重验/反驳；结果使用 `spec-recheck.json`，与 pending 的 spec-map 分开。CBMC 结论不能成为 Rocq 公理。涉及抽象功能模型时，执行层与抽象之间的衔接本身也是 five-rocq 的证明目标。
+
+## 生成阶段完成条件
+
+生成文件与来源审计匹配、前条件接口和两个自动目标齐全、实际属性全部映射或明确列缺口、外部环境/覆盖义务有记录。本阶段真实实现问题须修复；待证明不等于生成失败。存在 mapping-gap 或覆盖缺口时不得声称对应部分完成。
+
+这里不运行要求完整证明的交付门禁。`compcert-verify.py gate` 由 five-verify 在相应证明齐备后调用，不是 align 的阶段验收条件。

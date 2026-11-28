@@ -1,0 +1,55 @@
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+STAGED frontier:
+(total ge Q
+   (ExprState f
+      (Ebinop One
+         (Ecast
+            (Ebinop Oshr
+               (Ecall
+                  (Evalof (Eloc bit_block Ptrofs.zero Full bit_type) bit_type)
+                  (Econs (Evalof (Evar id1 tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         (Ecast
+            (Ebinop Oshr
+               (Ecall (Evalof (Evar ___FLOAT_BITS bit_type) bit_type)
+                  (Econs (Evalof (Evar id2 tfloat) tfloat) Enil) tuint)
+               (Eval (Vint (Int.repr 31)) tint) tuint)
+            tint)
+         tint)
+      k e m))
+(forall y0 : SignStage * SignStage,
+ ltof (SignStage * SignStage) pair_cost y0
+   (BeforeSign RName RName, BeforeSign RName RName) ->
+ forall m : mem,
+ Mem.load Mfloat32 m b1 0 = Some (Vsingle x) ->
+ Mem.load Mfloat32 m b2 0 = Some (Vsingle y) ->
+ OldFrame original m ->
+ total ge Q
+   (ExprState f
+      (Ebinop One (sign_res id1 b1 x (fst y0)) (sign_res id2 b2 y (snd y0))
+         tint)
+      k e m))

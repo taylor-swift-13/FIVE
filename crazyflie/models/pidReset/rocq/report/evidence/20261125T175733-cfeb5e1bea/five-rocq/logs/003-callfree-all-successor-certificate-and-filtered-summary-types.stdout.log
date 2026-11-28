@@ -1,0 +1,1003 @@
+
+FILE paparazzi/relations/guidance_mode/support/allorder/CallfreeExecution.v
+From Stdlib Require Import Bool List ZArith.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation PureProgress AtomicDenotation AtomicProgress.
+Import ListNotations.
+Inductive normal_outcome := Nnormal | Nreturn (v:val).
+
+Fixpoint stmt_eval (ge:genv) (e:env) (ret:type) (s:statement) (m:mem): option (normal_outcome * mem) :=
+  match s with
+  | Sskip => Some (Nnormal,m)
+  | Sdo a => match atomic_eval ge e m a with Some (_,m') => Some (Nnormal,m') | None => None end
+  | Ssequence s1 s2 =>
+      match stmt_eval ge e ret s1 m with
+      | Some (Nnormal,m') => stmt_eval ge e ret s2 m'
+      | Some (Nreturn v,m') => Some (Nreturn v,m')
+      | None => None end
+  | Sifthenelse a s1 s2 =>
+      match pure_rval ge e m a with
+      | Some v => match bool_val v (typeof a) m with
+        | Some b => stmt_eval ge e ret (if b then s1 else s2) m
+        | None => None end
+      | None => None end
+  | Sreturn None => Some (Nreturn Vundef,m)
+  | Sreturn (Some a) =>
+      match pure_rval ge e m a with
+      | Some v => match sem_cast v (typeof a) ret m with
+          | Some v' => Some (Nreturn v',m) | None => None end
+      | None => None end
+  | _ => None
+  end.
+
+Fixpoint cont_eval (ge:genv) (e:env) (ret:type) (k:cont) (out:normal_outcome) (m:mem): option (val*mem) :=
+  match out with
+  | Nreturn v => match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (v,m') | None => None end
+  | Nnormal =>
+      match k with
+      | Kstop => match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (Vundef,m') | None => None end
+      | Kseq s k =>
+          match stmt_eval ge e ret s m with
+          | Some (out,m') => cont_eval ge e ret k out m' | None => None end
+      | _ => None end
+  end.
+
+Lemma cont_eval_return:
+  forall ge e ret k v m,
+  cont_eval ge e ret k (Nreturn v) m =
+  match Mem.free_list m (blocks_of_env ge e) with Some m' => Some (v,m') | None => None end.
+Proof. destruct k; reflexivity. Qed.
+
+Definition state_eval (ge:genv) (S:Csem.state): option (val*mem) :=
+  match S with
+  | State f s k e m =>
+      match stmt_eval ge e (fn_return f) s m with
+      | Some (out,m') => cont_eval ge e (fn_return f) k out m' | None => None end
+  | ExprState f a k e m =>
+      match k with
+      | Kdo k => match atomic_eval ge e m a with
+          | Some (_,m') => cont_eval ge e (fn_return f) k Nnormal m' | None => None end
+      | Kifthenelse s1 s2 k =>
+          match pure_rval ge e m a with
+          | Some v => match bool_val v (typeof a) m with
+            | Some b => match stmt_eval ge e (fn_return f) (if b then s1 else s2) m with
+              | Some (out,m') => cont_eval ge e (fn_return f) k out m'
+              | None => None end
+            | None => None end
+          | None => None end
+      | Kreturn k =>
+          match pure_rval ge e m a with
+          | Some v => match sem_cast v (typeof a) (fn_return f) m with
+              | Some v' => cont_eval ge e (fn_return f) k (Nreturn v') m | None => None end
+          | None => None end
+      | _ => None end
+  | Callstate (Internal f) args k m =>
+      match Cexec.do_alloc_variables ge empty_env m (fn_params f ++ fn_vars f) with
+      | (e,m') => match Cexec.sem_bind_parameters ge quiet_world e m' (fn_params f) args with
+          | Some m'' => match stmt_eval ge e (fn_return f) (fn_body f) m'' with
+              | Some (out,m''') => cont_eval ge e (fn_return f) k out m''' | None => None end
+          | None => None end end
+  | Returnstate v Kstop m => Some (v,m)
+  | _ => None
+  end.
+
+Fixpoint normal_stmt (s:statement): bool :=
+  match s with
+  | Sskip | Sreturn None => true
+  | Sdo a => atomic_expr a
+  | Sreturn (Some a) => simple a
+  | Ssequence s1 s2 => normal_stmt s1 && normal_stmt s2
+  | Sifthenelse a s1 s2 => simple a && normal_stmt s1 && normal_stmt s2
+  | _ => false end.
+Fixpoint normal_cont (k:cont): bool :=
+  match k with Kstop => true | Kseq s k => normal_stmt s && normal_cont k | _ => false end.
+Definition normal_state (S:Csem.state): bool :=
+  match S with
+  | State _ s k _ _ => normal_stmt s && normal_cont k
+  | ExprState _ a (Kdo k) _ _ => atomic_expr a && normal_cont k
+  | ExprState _ a (Kreturn k) _ _ => simple a && normal_cont k
+  | ExprState _ a (Kifthenelse s1 s2 k) _ _ => simple a && normal_stmt s1 && normal_stmt s2 && normal_cont k
+  | ExprState _ _ _ _ _ => false
+  | Callstate (Internal f) _ Kstop _ => normal_stmt (fn_body f)
+  | Returnstate _ Kstop _ | Stuckstate => true
+  | _ => false end.
+
+Lemma normal_cont_call:
+  forall k, normal_cont k = true -> call_cont k = Kstop.
+Proof. induction k; simpl; intros H; core_unpack; try discriminate; auto. Qed.
+Lemma normal_cont_is_call:
+  forall k, normal_cont k = true -> is_call_cont k -> k = Kstop.
+Proof. destruct k; simpl; intros; try discriminate; tauto. Qed.
+
+
+Lemma normal_estep_forward: forall ge f a k e m t next result,
+ normal_state(ExprState f a k e m)=true ->
+ state_eval ge(ExprState f a k e m)=Some result ->
+ Csem.estep ge(ExprState f a k e m)t next ->
+ normal_state next=true /\ state_eval ge next=Some result.
+Proof.
+ intros ge f a k e m t next result NORMAL EV STEP.
+ destruct k;simpl in NORMAL;try discriminate;core_unpack.
+ - cbn[state_eval] in EV.
+   destruct(atomic_eval ge e m a) as [[v mf]|]eqn:AE;try discriminate.
+   destruct(atomic_defined_estep ge f a (Kdo k) e m t next v mf ltac:(assumption) AE STEP)
+    as [a'[m'[EQ[TT[SI DEN]]]]];subst next.
+   split;[simpl;core_build;auto|cbn[state_eval];rewrite DEN;exact EV].
+ - assert(NS:Csem.not_stuck ge e a m).
+   { cbn[state_eval] in EV;destruct(pure_rval ge e m a)eqn:PV;try discriminate;eapply pure_not_stuck;eauto. }
+   match goal with SI:simple a=true |- _=>
+   destruct(simple_estep ge f a (Kifthenelse s s0 k)e m t next SI STEP)
+    as [BAD|[a'[EQ[TY[SA DEN]]]]] end.
+   + subst next;inversion STEP;subst.
+     exfalso;match goal with N:~imm_safe _ _ _ _ _,CT:Csem.context _ _ _ |- _=>
+      apply N;apply(NS _ _ _ CT eq_refl) end.
+   + subst next;split;[simpl;core_build;auto|].
+     cbn[state_eval] in *;rewrite DEN,<-TY in EV;exact EV.
+ - assert(NS:Csem.not_stuck ge e a m).
+   { cbn[state_eval] in EV;destruct(pure_rval ge e m a)eqn:PV;try discriminate;eapply pure_not_stuck;eauto. }
+   match goal with SI:simple a=true |- _=>
+   destruct(simple_estep ge f a (Kreturn k)e m t next SI STEP)
+    as [BAD|[a'[EQ[TY[SA DEN]]]]] end.
+   + subst next;inversion STEP;subst.
+     exfalso;match goal with N:~imm_safe _ _ _ _ _,CT:Csem.context _ _ _ |- _=>
+      apply N;apply(NS _ _ _ CT eq_refl) end.
+   + subst next;split;[simpl;core_build;auto|].
+     cbn[state_eval] in *;rewrite DEN,<-TY in EV;exact EV.
+Qed.
+Lemma normal_sstep_preserved:
+  forall ge S t S', normal_state S = true -> Csem.sstep ge S t S' -> normal_state S' = true.
+Proof.
+  intros ge S t S' NORMAL STEP; inversion STEP; subst; simpl in NORMAL;
+    repeat match goal with H: _ /\ _ |- _ => destruct H end;
+    core_unpack; try discriminate; simpl; core_build; auto.
+  - destruct b; simpl; core_build; auto.
+  - rewrite (normal_cont_call _ NORMAL); reflexivity.
+  - rewrite (normal_cont_call _ NORMAL); reflexivity.
+  - assert (HK: k = Kstop) by (eapply normal_cont_is_call; eauto). subst; reflexivity.
+  - destruct k;simpl in NORMAL;try discriminate;exact NORMAL.
+  - destruct k;simpl in NORMAL;try discriminate;reflexivity.
+Qed.
+
+Lemma normal_sstep_denotation:
+  forall ge S t S', normal_state S = true -> Csem.sstep ge S t S' ->
+  state_eval ge S = state_eval ge S'.
+Proof.
+  intros ge S t S' NORMAL STEP; inversion STEP; subst; simpl in NORMAL;
+    repeat match goal with H: _ /\ _ |- _ => destruct H end;
+    core_unpack; try discriminate; simpl; auto.
+  - destruct (atomic_eval ge e m x) as [[v mx]|]; reflexivity.
+  - destruct (stmt_eval ge e (fn_return f) s1 m) as [[out mx]|]; simpl; auto.
+    destruct out; try rewrite cont_eval_return; reflexivity.
+  - destruct (pure_rval
+...
+.
+ split;[exact NN|]. split;[exact(normal_step_names ge s t next N CN STEP)|exists r;exact EN].
+Qed.
+Lemma immediate_has_step: forall ge f a k e m,
+ literal RV a=false -> imm_safe ge e RV a m ->
+ exists t next,Csem.step ge(ExprState f a k e m)t next.
+Proof.
+ intros ge f a k e m NL IS;inversion IS;subst;try discriminate.
+ - eexists;eexists;left;eapply step_lred;eauto.
+ - eexists;eexists;left;eapply step_rred;eauto.
+ - eexists;eexists;left;eapply Csem.step_call;eauto.
+Qed.
+Theorem invariant_progress : forall ge s,
+ execution_invariant ge s -> normal_return s \/ exists t s',Csem.step ge s t s'.
+Proof.
+ intros ge s [NORMAL[NAMES[result EVAL]]].
+ destruct s as [f stmt k e m|f a k e m|fd args k m|v k m|];
+ cbn [normal_state] in NORMAL; try discriminate.
+ - core_unpack.
+   destruct stmt; cbn [normal_stmt] in *; core_unpack;try discriminate.
+   + destruct k; cbn [normal_cont] in *;core_unpack;try discriminate.
+     * cbn [state_eval stmt_eval cont_eval] in EVAL.
+       destruct(Mem.free_list m (blocks_of_env ge e))eqn:FREE;try discriminate.
+       right; eexists;eexists;right;eapply step_skip_call;[exact I|exact FREE].
+     * right;eexists;eexists;right;eapply step_skip_seq.
+   + right;eexists;eexists;right;eapply step_do_1.
+   + right;eexists;eexists;right;eapply step_seq.
+   + right;eexists;eexists;right;eapply step_ifthenelse_1.
+   + destruct o as [a|].
+     * right;eexists;eexists;right;eapply step_return_1.
+     * cbn [state_eval stmt_eval] in EVAL. rewrite cont_eval_return in EVAL.
+       destruct(Mem.free_list m (blocks_of_env ge e))eqn:FREE;try discriminate.
+       right;eexists;eexists;right;eapply step_return_0;exact FREE.
+ - 
+   destruct k; cbn [normal_state] in NORMAL;try discriminate;core_unpack.
+   + destruct(literal RV a)eqn:LIT.
+     * destruct(literal_r_inv _ LIT)as [v[ty EQ]];subst a.
+       right;eexists;eexists;right;eapply step_do_2.
+     * right;eapply immediate_has_step;eauto.
+       cbn [state_eval] in EVAL;destruct(atomic_eval ge e m a)as [[v mx]|]eqn:EV;
+       try discriminate;pose proof(atomic_not_stuck _ _ _ _ _ _ ltac:(eassumption) EV) as NS;exact(NS RV (fun x=>x) a (ctx_top RV) eq_refl).
+   + destruct(literal RV a)eqn:LIT.
+     * destruct(literal_r_inv _ LIT)as [v[ty EQ]];subst a.
+       cbn [state_eval pure_rval typeof] in EVAL.
+       destruct(bool_val v ty m)eqn:BOOL;try discriminate.
+       right;eexists;eexists;right;eapply step_ifthenelse_2;exact BOOL.
+     * right;eapply immediate_has_step;eauto.
+       cbn [state_eval] in EVAL;destruct(pure_rval ge e m a)eqn:EV;try discriminate.
+       eapply simple_immediate;eauto;congruence.
+   + destruct(literal RV a)eqn:LIT.
+     * destruct(literal_r_inv _ LIT)as [v[ty EQ]];subst a.
+       change((match sem_cast v ty (fn_return f) m with
+        | Some v2=>cont_eval ge e (fn_return f) k (Nreturn v2) m
+        | None=>None end)=Some result) in EVAL.
+       destruct(sem_cast v ty (fn_return f) m)eqn:CAST;try discriminate.
+       rewrite cont_eval_return in EVAL.
+       destruct(Mem.free_list m (blocks_of_env ge e))eqn:FREE;try discriminate.
+       right;eexists;eexists;right;eapply step_return_2;eauto.
+     * right;eapply immediate_has_step;eauto.
+       cbn [state_eval] in EVAL;destruct(pure_rval ge e m a)eqn:EV;try discriminate.
+       eapply simple_immediate;eauto;congruence.
+ - destruct fd;try discriminate. destruct k;try discriminate.
+   cbn [state_eval] in EVAL.
+   destruct(do_alloc_variables ge empty_env m
+    (fn_params f++fn_vars f))as [e ma]eqn:ALLOC.
+   destruct(sem_bind_parameters ge quiet_world e ma
+    (fn_params f) args)eqn:BIND;try discriminate.
+   right;eexists;eexists;right;eapply step_internal_function.
+   + exact NAMES.
+   + pose proof(do_alloc_variables_sound ge
+      (fn_params f++fn_vars f) empty_env m)as A.
+     rewrite ALLOC in A;exact A.
+   + eapply sem_bind_parameters_sound;exact BIND.
+ - destruct k;try discriminate;left;unfold normal_return;eauto.
+Qed.
+
+
+Theorem reachable_invariant: forall ge initial t reached,
+ execution_invariant ge initial ->
+ star Csem.step ge initial t reached -> execution_invariant ge reached.
+Proof.
+ intros ge initial t reached INV PATH;revert INV;induction PATH;intros INV;auto.
+ apply IHPATH;eapply invariant_preserved;eauto.
+Qed.
+
+(** A constructive normal execution discharges the denotation premise.  Syntax,
+    rather than an assumed safety predicate, ensures all alternate operand orders
+    preserve the same denotation. *)
+Theorem normal_witness_certifies_all_orders: forall ge initial tw v mf,
+ normal_state initial=true -> call_names initial ->
+ star Csem.step ge initial tw(Returnstate v Kstop mf) ->
+ (forall t reached,star Csem.step ge initial t reached ->
+   normal_return reached \/ exists tr next,Csem.step ge reached tr next) /\
+ (forall t v' mf',star Csem.step ge initial t(Returnstate v' Kstop mf') ->
+   v'=v /\ mf'=mf).
+Proof.
+ intros ge initial tw v mf NORMAL NAMES WITNESS.
+ pose proof(all_order_normal_correspondence ge initial tw v mf NORMAL WITNESS)as DEN.
+ assert(INV:execution_invariant ge initial).
+ { split;auto;split;auto;exists(v,mf);exact DEN. }
+ split.
+ - intros t reached PATH;apply invariant_progress.
+   eapply reachable_invariant;eauto.
+ - intros t v' mf' PATH.
+   pose proof(all_order_normal_correspondence ge initial t v' mf' NORMAL PATH)as DEN'.
+   rewrite DEN in DEN';inversion DEN';auto.
+Qed.
+Corollary normal_witness_excludes_all_errors: forall ge initial tw v mf,
+ normal_state initial=true -> call_names initial ->
+ star Csem.step ge initial tw(Returnstate v Kstop mf) ->
+ forall t reached,star Csem.step ge initial t reached ->
+ ~(~normal_return reached /\ nostep Csem.step ge reached).
+Proof.
+ intros ge initial tw v mf NORMAL NAMES WIT t reached PATH[NR STOP].
+ destruct(proj1(normal_witness_certifies_all_orders ge initial tw v mf NORMAL NAMES WIT)
+   t reached PATH)as [DONE|[tr[next STEP]]].
+ - contradiction.
+ - exact(STOP tr next STEP).
+Qed.
+Print Assumptions normal_witness_certifies_all_orders.
+Print Assumptions normal_witness_excludes_all_errors.
+
+
+FILE paparazzi/relations/pid_position_translation/attempts/002/safety/TargetTermination.v
+From Stdlib Require Import List Bool Arith Lia Wellfounded.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem.
+From FiveShared.verification Require Import Obligations.
+From FiveGuidanceSemantics Require Import WeightedTermination.
+Import ListNotations.
+Local Open Scope nat_scope.
+
+(** Function-target-aware expression rank.  Different functions having the
+    same C type retain distinct budgets.  No evaluation-order restriction. *)
+Section TARGET.
+Variable ge:genv.
+Variable block_cost:block -> nat.
+Variable symbol_cost:ident -> nat.
+Hypothesis symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b -> symbol_cost id=block_cost b.
+Definition pointer_cost(v:val):nat :=
+ match v with Vptr b _=>block_cost b|_=>0 end.
+Definition lvalue_cost(a:expr):nat :=
+ match a with Evar id _=>symbol_cost id|Eloc b _ _ _=>block_cost b|_=>0 end.
+Definition function_cost(a:expr):nat :=
+ match a with Eval v _=>pointer_cost v|Evalof a _=>lvalue_cost a|_=>0 end.
+Inductive function_lvalue:expr -> Prop :=
+ | fl_var:forall id ps ret cc,function_lvalue(Evar id(Tfunction ps ret cc))
+ | fl_loc:forall b ofs ps ret cc,function_lvalue(Eloc b ofs Full(Tfunction ps ret cc)).
+Inductive function_value:expr -> Prop :=
+ | fv_literal:forall v ty,function_value(Eval v ty)
+ | fv_load:forall a ty,function_lvalue a -> function_value(Evalof a ty).
+Definition preserves_designators(a b:expr):Prop :=
+ (function_lvalue a -> function_lvalue b /\ lvalue_cost a=lvalue_cost b) /\
+ (function_value a -> function_value b /\ function_cost a=function_cost b).
+Definition env_no_functions(e:env):Prop :=
+ forall id b ps ret cc,e!id<>Some(b,Tfunction ps ret cc).
+Scheme context_target_ind := Induction for context Sort Prop
+with contextlist_target_ind := Induction for contextlist Sort Prop.
+Combined Scheme contexts_target_ind from context_target_ind,contextlist_target_ind.
+Lemma designators_context_mut:
+ (forall from to C,context from to C -> forall a b,
+ preserves_designators a b -> preserves_designators(C a)(C b)) /\
+ (forall from C,contextlist from C -> True).
+Proof.
+ apply contexts_target_ind;intros;simpl;try exact I.
+ all: try solve[split;intros BAD;inversion BAD].
+ - exact H.
+ - split;intros BAD;inversion BAD;subst.
+   destruct(H a b H0)as[LOC VAL].
+   match goal with FL:function_lvalue(C a) |- _=>
+   destruct(LOC FL)as[LB EQ];split;[constructor;exact LB|exact EQ] end.
+Qed.
+Lemma designators_context:forall from to C,context from to C -> forall a b,
+ preserves_designators a b -> preserves_designators(C a)(C b).
+Proof. exact(proj1 designators_context_mut). Qed.
+Lemma lred_designators:forall e a m b m',
+ env_no_functions e -> lred ge e a m b m' -> preserves_designators a b.
+Proof.
+ intros e a m b m' EN RED;inversion RED;subst;split;intros DF;inversion DF;subst.
+ - exfalso;eapply EN;eassumption.
+ - split;[constructor|simpl;eapply symbol_cost_binding;eassumption].
+Qed.
+Lemma rred_designators:forall a m t b m',
+ rred ge a m t b m' -> preserves_designators a b.
+Proof.
+ intros a m t b m' RED;inversion RED;subst;split;intros DF;inversion DF;subst.
+ match goal with F:function_lvalue(Eloc _ _ _ _) |- _=>inversion F;subst end.
+ match goal with D:deref_loc _ _ _ _ _ _ _ _ |- _=>inversion D;subst;try discriminate end.
+ split;[constructor|reflexivity].
+Qed.
+
+Fixpoint core_expr(a:expr):Prop :=
+ match a with
+ | Eval _ _ | Eloc _ _ _ _ | Evar _ _ | Esizeof _ _ | Ealignof _ _=>True
+ | Efield a _ _ | Evalof a _ | Ederef a _ | Eaddrof a _
+ | Eunop _ a _ | Ecast a _ | Eparen a _ _ | Epostincr _ a _=>core_expr a
+ | Ebinop _ a b _ | Eassign a b _ | Ecomma a b _
+ | Eseqand a b _ | Eseqor a b _ | Eassignop _ a b _ _=>core_expr a /\ core_expr b
+ | Econdition a b c _=>core_expr a /\ core_expr b /\ core_expr c
+ | Ecall a al _=>core_expr a /\ core_exprlist al /\ function_value a
+ | Ebuiltin _ _ al _=>core_exprlist al
+ end
+with core_exprlist(al:exprlist):Prop :=
+ match al with Enil=>True|Econs a al=>core_expr a /\ core_exprlist al end.
+Ltac unpack := repeat match goal with H:_ /\ _ |- _=>destruct H end.
+Lemma core_context_mut:
+ (forall from to C,context from to C -> forall a b,
+ core_expr(C a) -> core_expr a /\
+ (preserves_designators a b -> core_expr b -> core_expr(C b))) /\
+ (forall from C,contextlist from C -> forall a b,
+ core_exprlist(C a) -> core_expr a /\
+ (preserves_designators a b -> core_expr b -> core_exprlist(C b))).
+Proof.
+ apply contexts_target_ind;simpl;intros;unpack;
+ try solve[split;auto;intros;repeat split;auto].
+ all: try match goal with IH:forall a b,_ |- _=>
+ specialize(IH a b ltac:(assumption));destruct IH as[HO HR];
+ split;auto;intros;repeat split;auto end.
+ all: try match goal with CT:Csem.context _ _ ?C,FV:function_value(?C ?A),
+ PD:preserves_designators ?A ?B |- _=>
+ exact(proj1((proj2(designators_context _ _ _ CT A B PD))FV)) end.
+Qed.
+Lemma core_context_hole:forall from to C,context from to C -> forall a,
+ core_expr(C a) -> core_expr a.
+Proof. intros;exact(proj1(proj1 core_context_mut _ _ _ H a a H0)). Qed.
+Lemma core_context_replace:forall from to C,context from to C -> forall a b,
+ core_expr(C a) -> preserves_designators a b -> core_expr b -> core_expr(C b).
+Proof. intros;eapply(proj2(proj1 core_context_mut _ _ _ H a b H0));eauto. Qed.
+Lemma core_lred:forall e a m b m',lred ge e a m b m' -> core_expr b.
+Proof. intros;inversion H;subst;simpl;exact I. Qed.
+Lemma core_rred:forall a m t b m',
+ core_expr a -> rred ge a m t b m' -> core_expr b.
+Proof. intros a m t b m' CO RED;inversion RED;subst;simpl in *;unpack;auto;
+ try(repeat split;auto);destruct b0;simpl;auto. Qed.
+Lemma call_to_literal_designators:forall a al ty v ty',
+ preserves_designators(Ecall a al ty)(Eval v ty').
+Proof. intros;split;intros BAD;inversion BAD. Qed.
+
+Fixpoint expression_rank(a:expr):nat :=
+ match a with
+ | Eval _ _ | Eloc _ _ _ _=>0
+ | Evar _ _ | Esizeof _ _ | Ealignof _ _=>1
+ | Efield a _ _ | Evalof a _ | Ederef a _ | Eaddrof a _
+ | Eunop _ a _ | Ecast a _ | Eparen a _ _=>S(expression_rank a)
+ | Ebinop _ a b _ | Eassign a b _ | Ecomma a b _=>S(expression_rank a+expression_rank b)
+ | Eassignop _ a b _ _=>3+expression_rank a+expression_rank b
+ | Epostincr _ a _=>4+expression_rank a
+ | Eseqand a b _ | Eseqor a b _=>2+expression_rank a+expression_rank b
+ | Econdition a b c _=>2+expression_rank a+expression_rank b+expression_rank c
+ | Ecall a al _=>1+function_cost a+expression_rank a+expressionlist_rank al
+ | Ebuiltin _ _ al _=>1+expressionlist_rank al
+ end
+with expressionlist_rank(al:exprlist):nat :=
+ match al with Enil=>0|Econs a al=>expression_rank a+expressionlist_rank al end.
+Lemma lred_rank_decreases:forall e a m b m',
+ lred ge e a m b m' -> expression_rank b<expression_rank a.
+Proof. intros;inversion H;subst;simpl;lia. Qed.
+Lemma rred_rank_decreases:forall a m t b m',
+ rred ge a m t b m' -> expression_rank b<expression_rank a.
+Proof. intros;inversion H;subst;simpl;try lia;destruct b0;simpl;lia. Qed.
+Lemma context_rank_decreases_mut:
+ (forall from to C,context from to C -> forall a b,
+ core_expr(C a) -> preserves_designators a b ->
+ expression_rank b<expression_rank a -> expression_rank(C b)<expression_rank(C a)) /\
+ (forall from C,contextlist from C -> forall a b,
+ core_exprlist(C a) -> preserves_designators a b ->
+ expression_rank b<expression_rank a -> expressionlist_rank(C b)<expressionlist_rank(C a)).
+Proof.
+ apply contexts_target_ind;simpl;intros;unpack;try lia.
+ all: try match goal with IH:forall a b,_ |- _=>
+ specialize(IH a b ltac:(assumption) ltac:(assumption) ltac:(assumption));try lia end.
+ match goal with CT:Csem.context _ _ ?C,FV:function_value(?C ?A),
+ PD:preserves_designators ?A ?B |- _=>
+ pose proof(proj2((proj2(designators_context _ _ _ CT A B PD))FV))as EQ;
+ rewrite <-EQ;lia end.
+Qed.
+Lemma context_rank_decreases:forall from to C,context from to C -> forall a b,
+ core_expr(C a) -> preserves_designators a b ->
+ expression_rank b<expression_rank a -> expression_rank(C b)<expression_rank(C a).
+Proof. exact(proj1 context_rank_decreases_mut). Qed.
+
+Fixpoint statement_rank(s:statement):nat :=
+ match s with
+ | Sskip | Sreturn None=>1
+ | Sdo a | Sreturn(Some a)=>expression_rank a+4
+ | Ssequence a b=>statement_rank a+statement_rank b+2
+ | Sifthenelse a b c=>expression_rank a+statement_rank b+statement_rank c+6
+ | _=>0 end.
+Fixpoint core_stmt(s:statement):Prop :=
+ match s with
+ | Sskip | Sreturn None=>True
+ | Sdo a | Sreturn(Some a)=>core_expr a
+ | Ssequence a b=>core_stmt a /\ core_stmt b
+ | Sifthenelse a b c=>core_expr a /\ core_stmt b /\ core_stmt c
+ | _=>False end.
+Inductive core_cont:cont -> Prop :=
+ | core_stop:core_cont Kstop
+ | core_seq:forall s k,core_stmt s -> core_cont k -> core_cont(Kseq s k)
+ | core_do:forall k,core_cont k -> core_cont(Kdo k)
+ | core_return:forall k,core_cont k -> core_cont(Kreturn k)
+ | core_if:forall a b k,core_stmt a -> core_stmt b -> core_cont k -> core_cont(Kifthenelse a b k)
+ | core_call:forall f e C ty k,
+ context RV RV C -> env_no_functions e ->
+ (forall v,core_expr(C(Eval v ty))) ->
+ (forall v,expression_rank(C(Eval v ty))=expression_rank(C(Eval Vundef ty))) ->
+ core_cont k -> core_cont(Kcall f e C ty k).
+Fixpoint continuation_rank(k:cont):nat :=
+ match k with
+ | Kstop=>0
+ | Kseq s k=>statement_rank s+continuation_rank k+1
+ | Kdo k | Kreturn k=>continuation_rank k+2
+ | Kifthenelse a b k=>statement_rank a+statement_rank b+continuation_rank k+3
+ | Kcall _ _ C ty k=>expression_rank(C(Eval Vundef ty))+continuation_rank k+2
+ | _=>0 end.
+Definition activation_rank(fd:Csyntax.fundef):nat :=
+ match fd with Internal f=>statement_rank(fn_body f)+2|External _ _ _ _=>2 end.
+Definition state_rank(s:Csem.state):nat :=
+ match s with
+ | State _ st k _ _=>statement_rank st+continuation_rank k+1
+ | ExprState _ a k _ _=>expression_rank a+continuation_rank k+1
+ | Callstate fd _ k _=>activation_rank fd+continuation_rank k
+ | Returnstate _ k _=>continuation_rank k+1
+ | Stuckstate=>0 end.
+Variable allowed:Csyntax.fundef -> Prop.
+Definition source_state(s:Csem.state):Prop :=
+ match s with
+ | State _ st k e _=>core_stmt st /\ core_cont k /\ env_no_functions e
+ | ExprState _ a k e _=>core_expr a /\ core_cont k /\ env_no_functions e
+ | Callstate fd _ k _=>allowed fd /\ core_cont k
+ | Returnstate _ k _=>core_cont k
+ | Stuckstate=>True end.
+Hypothesis allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Hypothesis internal_body:forall f,allowed(Internal f) -> core_stmt(fn_body f).
+Hypothesis internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> env_no_functions e.
+Hypothesis call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ activation_rank fd+2<1+pointer_cost v.
+
+Lemma core_call_cont:forall k,core_cont k -> core_cont(call_cont k).
+Proof. induction 1;simpl;auto using core_cont. Qed.
+Lemma call_cont_rank:forall k,core_cont k ->
+ continuation_rank(call_cont k)<=continuation_rank k.
+Proof. induction 1;simpl;lia. Qed.
+
+Lemma call_not_designator_context_mut:
+ (forall from to C,context from to C -> forall a al ty,
+ ~function_lvalue(C(Ecall a al ty)) /\ ~function_value(C(Ecall a al ty))) /\
+ (forall from C,contextlist from C -> True).
+Proof.
+ apply contexts_target_ind;intros;try exact I;split;intros BAD;inversion BAD;subst.
+ match goal with IH:forall a al ty,_ /\ _,FL:function_lvalue(C(Ecall _ _ _)) |- _=>
+ eapply(proj1(IH _ _ _));exact FL end.
+Qed.
+Lemma call_context_additive_mut:
+ (forall from to C,context from to C -> forall a al ty,
+ core_expr(C(Ecall a al ty)) -> forall v,
+ expression_rank(C(Ecall a al ty))=
+ expression_rank(C(Eval v ty))+expression_rank(Ecall a al ty)) /\
+ (forall from C,contextlist from C -> forall a al ty,
+ core_exprlist(C(Ecall a al ty)) -> forall v,
+ expressionlist_rank(C(Ecall a al ty))=
+ expressionlist_rank(C(Eval v ty))+expression_rank(Ecall a al ty)).
+Proof.
+ apply contexts_target_ind;simpl;intros;unpack;try lia.
+ all: try match goal with IH:forall a al ty,_, CO:core_expr(?C(Ecall ?A ?AL ?TY)) |- _=>
+ specialize(IH A AL TY CO v);try lia end.
+ all: try match goal with IH:forall a al ty,_, CO:core_exprlist(?C(Ecall ?A ?AL ?TY)) |- _=>
+ specialize(IH A AL TY CO v);try lia end.
+ all: exfalso;match goal with CT:Csem.context _ _ ?C,
+ FV:function_value(?C(Ecall ?A ?AL ?TY)) |- _=>
+ exact(proj2(proj1 call_not_designator_context_mut _ _ _ CT A AL TY)FV) end.
+Qed.
+Lemma call_context_rank:forall C a al ty,context RV RV C ->
+ core_expr(C(Ecall a al ty)) -> forall v,
+ expression_rank(C(Eval v ty))=expression_rank(C(Eval Vundef ty)).
+Proof.
+ intros C a al ty CT CO v.
+ pose proof(proj1 call_context_additive_mut _ _ _ CT a al ty CO v).
+ pose proof(proj1 call_context_additive_mut _ _ _ CT a al ty CO Vundef).
+ lia.
+Qed.
+
+Lemma source_estep:forall s t next,
+ source_state s -> estep ge s t next -> source_state next.
+Proof.
+ intros s t next INV STEP;inversion STEP;subst;simpl in INV;unpack.
+ - simpl;repeat split;auto.
+   eapply core_context_replace;[eassumption|eassumption|eapply lred_designators;eauto|eapply core_lred;eauto].
+ - simpl;repeat split;auto.
+   eapply core_context_replace;[eassumption|eassumption|eapply rred_designators;eauto|].
+   eapply core_rred;[eapply core_context_hole;eauto|eassumption].
+ - simpl;split.
+   + inversion H;subst;eapply allowed_call;eassumption.
+   + eapply core_call;[eassumption|eassumption| | |eassumption].
+     * intros v;inversion H;subst.
+       eapply core_context_replace;[eassumption|eassumption|apply call_to_literal_designators|exact I].
+     * intros v;inversion H;subst;eapply call_context_rank;eauto.
+ - exact I.
+Qed.
+Lemma source_sstep:forall s t next,
+ source_state s -> sstep ge s t next -> source_state next.
+Proof.
+ intros s t next INV STEP;inversion STEP;subst;simpl in INV;unpack;try contradiction;
+ simpl;try(repeat split;eauto using core_cont,core_call_cont,internal_body,internal_env;fail).
+ all: try match goal with CC:core_cont(Kseq _ _) |- _=>inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kdo _) |- _=>inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kifthenelse _ _ _) |- _=>inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kreturn _) |- _=>inversion CC;subst;eauto using core_call_cont end.
+ all: try match goal with CC:core_cont(Kcall _ _ _ _ _) |- _=>inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont ?K |- _=>tryif is_var K then fail else(inversion CC;subst;auto)end.
+ destruct b;auto.
+Qed.
+Lemma source_step:forall s t next,
+ source_state s -> Csem.step ge s t next -> source_state next.
+Proof. intros s t next INV[ES|SS];eauto using source_estep,source_sstep. Qed.
+Lemma cast_arguments_rank:forall m el types vals,
+ cast_arguments m el types vals -> expressionlist_rank el=0.
+Proof. induction 1;simpl;auto. Qed.
+Lemma estep_rank_decreases:forall s t next,
+ source_state s -> estep ge s t next -> state_rank next<state_rank s.
+Proof.
+ intros s t next INV STEP;inversion STEP;subst;simpl in INV;unpack;cbn[state_rank].
+ - assert(DEC:expression_rank(C a')<expression_rank(C a)).
+   { eapply context_rank_decreases;[eassumption|eassumption|eapply lred_designators;eauto|eapply lred_rank_decreases;eauto]. } lia.
+ - assert(DEC:expression_rank(C a')<expression_rank(C a)).
+   { eapply context_rank_decreases;[eassumption|eassumption|eapply rred_designators;eauto|eapply rred_rank_decreases;eauto]. } lia.
+ - inversion H;subst.
+   pose proof(proj1 call_context_additive_mut _ _ _ H0 _ _ _ ltac:(eassumption) Vundef)as ADD.
+   match goal with CA:cast_arguments _ _ _ _ |- _=>pose proof(cast_arguments_rank _ _ _ _ CA)as AR end.
+   match goal with FF:Genv.find_funct _ _=Some _ |- _=>pose proof(call_budget _ _ FF)as BUD end.
+   cbn[expression_rank function_cost]in ADD;rewrite AR in ADD.
+   cbn[continuation_rank].
+   lia.
+ - lia.
+Qed.
+Lemma sstep_rank_decreases:forall s t next,
+ source_state s -> sstep ge s t next -> state_rank next<state_rank s.
+Proof.
+ intros s t next INV STEP;inversion STEP;subst;simpl in INV;unpack;try contradiction;
+ simpl[state_rank activation_rank statement_rank continuation_rank];try lia.
+ all: try match goal with CC:core_cont ?K |- _=>inversion CC;subst;simpl in *;try contradiction;try lia end.
+ all: try match goal with CC:core_cont ?K |- _=>pose proof(call_cont_rank K CC);lia end.
+ all: try(destruct b;simpl;lia).
+ all: try match goal with UNIFORM:forall v,expression_rank(_(Eval v _))=_ |- _=>rewrite UNIFORM;lia end.
+Qed.
+Theorem all_successors_accessible:forall s,source_state s -> Acc(successor ge)s.
+Proof.
+ apply(well_founded_induction(well_founded_ltof _ state_rank)
+ (fun s=>source_state s -> Acc(successor ge)s)).
+ intros s IH INV;constructor;intros next[t STEP];apply IH.
+ - unfold ltof;destruct STEP as[ES|SS];eauto using estep_rank_decreases,sstep_rank_decreases.
+ - eapply source_step;eauto.
+Qed.
+End TARGET.
+Print Assumptions all_successors_accessible.
+
+
+FILE crazyflie/models/lpf2pApply/rocq/termination/attempts/001/Proof.v
+From Stdlib Require Import List Bool Arith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FiveCrazyflieLPF2P Require Import Source Execution.
+From FivePIDTerminationSupport Require Import TargetTermination.
+From FiveLPTermination Require Import Spec.
+From FiveCrazyflieLPF2P.proof Require Import Obligations.
+Import ListNotations.
+Local Open Scope nat_scope.
+Module T := TargetTermination.
+Definition ge := FiveCrazyflieLPF2P.Execution.ge.
+Definition ast_prog:AST.program Csyntax.fundef type :=
+ {| AST.prog_defs:=FiveCrazyflieLPF2P.Source.global_definitions;
+    AST.prog_public:=FiveCrazyflieLPF2P.Source.public_idents;AST.prog_main:=FiveCrazyflieLPF2P.Source._main |}.
+Lemma source_ast:program_of_program FiveCrazyflieLPF2P.Source.prog=ast_prog.
+Proof.
+ unfold FiveCrazyflieLPF2P.Source.prog,Csyntaxdefs.mkprogram,program_of_program.
+ destruct(Csyntaxdefs.build_composite_env' FiveCrazyflieLPF2P.Source.composites I);reflexivity.
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,FiveCrazyflieLPF2P.Execution.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Global Opaque ge FiveCrazyflieLPF2P.Execution.ge.
+
+Definition symbol_block(id:ident):block :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>b|None=>1%positive end.
+Definition block_cost(b:block):nat :=
+ if Pos.eqb b(symbol_block FiveCrazyflieLPF2P.Source._lpf2pApply) then 5000 else
+ if Pos.eqb b(symbol_block FiveCrazyflieLPF2P.Source.___FLOAT_BITS) then 100 else 10.
+Definition symbol_cost(id:ident):nat :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>block_cost b|None=>0 end.
+Lemma symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b ->
+ symbol_cost id=block_cost b.
+Proof.
+ intros id b FIND;unfold symbol_cost;rewrite ge_base in FIND;rewrite FIND;reflexivity.
+Qed.
+Definition allowed(fd:Csyntax.fundef):Prop :=
+ exists id,In(id,Gfun fd)FiveCrazyflieLPF2P.Source.global_definitions.
+Definition no_function_declarations(vars:list(ident*type)):Prop :=
+ forall id ps ret cc,~In(id,Tfunction ps ret cc)vars.
+Lemma env_set_no_functions:forall e id b ty,
+ T.env_no_functions e ->
+ (forall ps ret cc,ty<>Tfunction ps ret cc) ->
+ T.env_no_functions(PTree.set id(b,ty)e).
+Proof.
+ intros e id b ty EN NT;unfold T.env_no_functions;intros id' b' ps ret cc.
+ rewrite PTree.gsspec;destruct(peq id' id);subst.
+ - intro EQ;inversion EQ;subst;eapply NT;reflexivity.
+ - apply EN.
+Qed.
+Lemma allocation_no_functions:forall e m vars e' m',
+ alloc_variables ge e m vars e' m' ->
+ no_function_declarations vars -> T.env_no_functions e -> T.env_no_functions e'.
+Proof.
+ intros e m vars e' m' AL;induction AL;intros NF EN;auto.
+ apply IHAL.
+ - intros id' ps ret cc IN;apply(NF id' ps ret cc);right;exact IN.
+ - apply env_set_no_functions;auto.
+   intros ps ret cc EQ;subst ty;apply(NF id ps ret cc);left;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Proof. intros v fd FIND;rewrite ge_base in FIND;exact(Genv.find_funct_inversion ast_prog v FIND). Qed.
+Fixpoint internal_functions(defs:list(ident*globdef Csyntax.fundef type)):list function :=
+ match defs with []=>[] |(_,Gfun(Internal f))::rest=>f::internal_functions rest | _::rest=>internal_functions rest end.
+Lemma internal_functions_in:forall defs id f,
+ In(id,Gfun(Internal f))defs -> In f(internal_functions defs).
+Proof.
+ induction defs as [|[id0 gd]rest IH];simpl;intros id f IN;[contradiction|].
+ destruct IN as [EQ|IN].
+ - inversion EQ;subst;simpl;auto.
+ - destruct gd as [fd|gv];[destruct fd|];simpl;eauto.
+Qed.
+Lemma internal_cases:forall f,allowed(Internal f) ->
+ In f[FiveCrazyflieLPF2P.Source.f___FLOAT_BITS;FiveCrazyflieLPF2P.Source.f_lpf2pApply].
+Proof. intros f[id IN];exact(internal_functions_in _ _ _ IN). Qed.
+Ltac cases_function :=
+ intros f AL;destruct(internal_cases f AL)as[EQ|[EQ|BAD]];try contradiction;subst f.
+Lemma internal_body:forall f,allowed(Internal f) -> T.core_stmt(fn_body f).
+Proof.
+ cases_function;cbn[fn_body FiveCrazyflieLPF2P.Source.f___FLOAT_BITS FiveCrazyflieLPF2P.Source.f_lpf2pApply T.core_stmt T.core_expr T.core_exprlist];
+ repeat split;try exact I;repeat constructor.
+Qed.
+Lemma internal_no_function_declarations:forall f,allowed(Internal f) ->
+ no_function_declarations(fn_params f++fn_vars f).
+Proof.
+ cases_function;unfold no_function_declarations;intros id ps ret cc;
+ cbn[fn_params fn_vars FiveCrazyflieLPF2P.Source.f___FLOAT_BITS FiveCrazyflieLPF2P.Source.f_lpf2pApply List.app In];
+ intros BAD;repeat destruct BAD as[BAD|BAD];try contradiction;discriminate BAD.
+Qed.
+Lemma internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> T.env_no_functions e.
+Proof.
+ intros f AL m e m' A;apply(allocation_no_functions _ _ _ _ _ A).
+ - apply internal_no_function_declarations;exact AL.
+ - intros id b ps ret cc;rewrite PTree.gempty;discriminate.
+Qed.
+Definition checked_budgets:bool :=
+ forallb(fun pair=>match snd pair with
+ | Gfun fd=>Nat.ltb(T.activation_rank block_cost symbol_cost fd+2)(1+block_cost(fst pair))
+ | Gvar _=>true end)(PTree.elements(Genv.genv_defs(Genv.globalenv ast_prog))).
+Lemma budgets_checked:checked_budgets=true.
+Proof. vm_compute;reflexivity. Qed.
+Local Opaque ast_prog block_cost symbol_cost.
+Lemma call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ T.activation_rank block_cost symbol_cost fd+2<1+T.pointer_cost block_cost v.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND;destruct v;cbn[Genv.find_funct]in FIND;try discriminate.
+ destruct(Ptrofs.eq_dec i Ptrofs.zero);try discriminate.
+ apply Genv.find_funct_ptr_iff in FIND.
+ pose proof(budgets_checked)as CHECK;unfold checked_budgets in CHECK.
+ apply forallb_forall with(x:=(b,Gfun fd))in CHECK.
+ - apply Nat.ltb_lt in CHECK;exact CHECK.
+ - unfold Genv.find_def in FIND.
+   exact(@PTree.elements_correct _ (Genv.genv_defs(Genv.globalenv ast_prog)) b (Gfun fd) FIND).
+Qed.
+Theorem source_entry:forall args m,
+ T.source_state block_cost symbol_cost allowed(FiveCrazyflieLPF2P.Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists FiveCrazyflieLPF2P.Source._lpf2pApply;cbn[FiveCrazyflieLPF2P.Source.global_definitions In].
+ repeat first[left;reflexivity|right].
+Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(FiveCrazyflieLPF2P.Execution.entry args m).
+Proof.
+ intros;apply(T.all_successors_accessible ge block_cost symbol_cost symbol_cost_binding allowed allowed_call internal_body internal_env call_budget).
+ apply source_entry.
+Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions internal_body.
+Print Assumptions budgets_checked.
+
+Theorem termination_proved : FiveLPTermination.Spec.Termination.
+Proof. exact all_successor_termination. Qed.
+Print Assumptions termination_proved.
+
+Theorem generated_termination_proved:forall pre,FiveCrazyflieLPF2P.proof.Obligations.termination_goal pre.
+Proof. intros pre args m PRE;exact(termination_proved args m). Qed.
+Print Assumptions generated_termination_proved.
+Print FiveLPTermination.Spec.Termination.
+
+
+FILE crazyflie/relations/pid_filtered_real_roundoff/support/Contract.v
+From Stdlib Require Import List ZArith Reals.
+From compcert Require Import Integers Floats AST Values Memory Memdata Csem Smallstep.
+From FivePIDSupport Require Import Contract.
+From FiveLPSupport Require Import Contract.
+From FiveCrazyfliePID Require Import Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Record PidMemory(m:mem)(b:block)(p:ptrofs)(s:Snapshot):Prop:={
+ pid_offset:0<=base p /\ base p+96<=Ptrofs.max_unsigned;
+ pid_load:forall j,(j<23)%nat->Mem.load Mfloat32 m b(base p+float_offset j)=Some(Vsingle(s j));
+ pid_write:forall j,(j<23)%nat->Mem.valid_access m Mfloat32 b(base p+float_offset j) Writable;
+ pid_enable:Mem.load Mbool m b(base p+92)=Some(Vint Int.one);
+ pid_enable_write:Mem.valid_access m Mbool b(base p+92) Writable
+}.
+Definition dirty:list Z:=[4;8;12;16;36;40;44;48;84;88].
+Definition filter_view(s:Snapshot):Snapshot:=fun j=>s(16+j)%nat.
+Definition FDomain(s:Snapshot)(y:float32):Prop:=
+ FivePIDSupport.Contract.Domain s y/\Coefficients(filter_view s)/\Bounded(s 21%nat)262144/\Bounded(s 22%nat)262144.
+Definition Precondition(args:list val)(m:mem):Prop:=exists b p s y,
+ args=[Vptr b p;Vsingle y;Vint Int.zero]/\PidMemory m b p s/\FDomain s y.
+Definition filtered_derivative(s:Snapshot)(y:float32):float32:=lp_output(filter_view s)(derivative s y).
+Definition filtered_outD(s:Snapshot)(y:float32):float32:=Float32.mul(s 7%nat)(filtered_derivative s y).
+Definition filtered_output(s:Snapshot)(y:float32):float32:=clip32(s 14%nat)(Float32.add(Float32.add(Float32.add(Float32.add Float32.zero(outP s y))(filtered_outD s y))(outI s y))(outFF s)).
+Definition filtered_updated(s:Snapshot)(y:float32)(j:nat):float32:=match j with
+ |4%nat=>filtered_derivative s y|11%nat=>filtered_outD s y
+ |21%nat=>raw(filter_view s)(derivative s y)|22%nat=>s 21%nat|_=>updated s y j end.
+
+
+FILE crazyflie/relations/pid_filtered_real_roundoff/attempts/001/Proof.v
+From Stdlib Require Export String.
+From compcert Require Import Values Memory Csem Smallstep.
+From PprzTrigRelationSupport Require Import Total.
+From FivePIDSupport Require Import Contract Chain.
+Require FivePIDTermination.Proof.
+From FivePIDFilteredSupport Require Import Contract Chain Cycles Witness PidTrChain Terminal.
+From Stdlib Require Import Lia.
+From FivePIDFiltered Require Import Spec.
+Theorem no_error_proved:Spec.NoError.
+Proof. intros args m[b[p[s[y[ARGS[MEM DOM]]]]]];subst args;eapply Total.total_no_error;eapply Chain.pid_call_total;eauto. Qed.
+Theorem normal_call_summary_proved:Spec.NormalCallSummary.
+Proof.
+ intros b p s y m MEM DOM;destruct(FivePIDSupport.Chain.total_return_exists _ _ _(Chain.pid_call_total b p s y m MEM DOM))as[v[mf[t[PATH[VALUE[OBJECT[FRAME VALID]]]]]]].
+ subst v;exists mf;split;[exists t;exact PATH|exact(conj OBJECT(conj FRAME VALID))].
+Qed.
+Theorem all_returns_proved:Spec.AllReturns.
+Proof. intros b p s y m MEM DOM v mf[t PATH];exact(Total.total_result _ _ _ _ _ _(Chain.pid_call_total b p s y m MEM DOM)PATH). Qed.
+Theorem termination_proved:Spec.Termination.
+Proof. exact FivePIDTermination.Proof.termination_proved. Qed.
+Print Assumptions no_error_proved.
+Print Assumptions normal_call_summary_proved.
+Print Assumptions all_returns_proved.
+Print Assumptions termination_proved.
+Theorem execution_exists_proved:Spec.ExecutionExists.
+Proof. exact FivePIDFilteredSupport.Cycles.execution_exists. Qed.
+Theorem every_execution_proved:Spec.EveryExecution.
+Proof. exact FivePIDFilteredSupport.Cycles.every_execution. Qed.
+Theorem nonvacuity_proved:Spec.Nonvacuity.
+Proof. exact FivePIDFilteredSupport.Witness.nonvacuity. Qed.
+Print Assumptions execution_exists_proved.
+Print Assumptions every_execution_proved.
+Print Assumptions nonvacuity_proved.
+Theorem property_000:Spec.property_goal "lpf2pApply.pointer_dereference.1"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_001:Spec.property_goal "lpf2pApply.pointer_dereference.2"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_002:Spec.property_goal "lpf2pApply.pointer_dereference.3"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_003:Spec.property_goal "lpf2pApply.pointer_dereference.4"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_004:Spec.property_goal "lpf2pApply.pointer_dereference.5"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_005:Spec.property_goal "lpf2pApply.pointer_dereference.6"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_006:Spec.property_goal "lpf2pApply.pointer_dereference.7"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_007:Spec.property_goal "lpf2pApply.pointer_dereference.8"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_008:Spec.property_goal "lpf2pApply.pointer_dereference.9"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_009:Spec.property_goal "lpf2pApply.pointer_dereference.10"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_010:Spec.property_goal "lpf2pApply.pointer_dereference.11"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_011:Spec.property_goal "lpf2pApply.pointer_dereference.12"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_012:Spec.property_goal "lpf2pApply.NaN.1"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_013:Spec.property_goal "lpf2pApply.overflow.1"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_014:Spec.property_goal "lpf2pApply.NaN.2"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_015:Spec.property_goal "lpf2pApply.overflow.2"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_016:Spec.property_goal "lpf2pApply.pointer_dereference.13"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_017:Spec.property_goal "lpf2pApply.pointer_dereference.14"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_018:Spec.property_goal "lpf2pApply.pointer_dereference.15"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_019:Spec.property_goal "lpf2pApply.pointer_dereference.16"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_020:Spec.property_goal "lpf2pApply.pointer_dereference.17"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_021:Spec.property_goal "lpf2pApply.pointer_dereference.18"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_022:Spec.property_goal "lpf2pApply.pointer_dereference.19"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_023:Spec.property_goal "lpf2pApply.pointer_dereference.20"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_024:Spec.property_goal "lpf2pApply.pointer_dereference.21"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_025:Spec.property_goal "lpf2pApply.pointer_dereference.22"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_026:Spec.property_goal "lpf2pApply.pointer_dereference.23"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_027:Spec.property_goal "lpf2pApply.pointer_dereference.24"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_028:Spec.property_goal "lpf2pApply.NaN.3"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_029:Spec.property_goal "lpf2pApply.overflow.3"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_030:Spec.property_goal "lpf2pApply.NaN.4"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_031:Spec.property_goal "lpf2pApply.overflow.4"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_032:Spec.property_goal "lpf2pApply.pointer_dereference.25"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_033:Spec.property_goal "lpf2pApply.pointer_dereference.26"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_034:Spec.property_goal "lpf2pApply.pointer_dereference.27"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_035:Spec.property_goal "lpf2pApply.pointer_dereference.28"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_036:Spec.property_goal "lpf2pApply.pointer_dereference.29"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_037:Spec.property_goal "lpf2pApply.pointer_dereference.30"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_038:Spec.property_goal "lpf2pApply.NaN.5"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_039:Spec.property_goal "lpf2pApply.overflow.5"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_040:Spec.property_goal "lpf2pApply.pointer_dereference.31"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_041:Spec.property_goal
+...
+urce_control. Qed.
+Theorem property_306:Spec.property_goal "pidUpdate.overflow.16"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_307:Spec.property_goal "pidUpdate.pointer_dereference.181"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_308:Spec.property_goal "pidUpdate.pointer_dereference.182"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_309:Spec.property_goal "pidUpdate.pointer_dereference.183"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_310:Spec.property_goal "pidUpdate.pointer_dereference.184"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_311:Spec.property_goal "pidUpdate.pointer_dereference.185"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_312:Spec.property_goal "pidUpdate.pointer_dereference.186"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_313:Spec.property_goal "pidUpdate.pointer_dereference.187"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_314:Spec.property_goal "pidUpdate.pointer_dereference.188"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_315:Spec.property_goal "pidUpdate.pointer_dereference.189"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_316:Spec.property_goal "pidUpdate.pointer_dereference.190"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_317:Spec.property_goal "pidUpdate.pointer_dereference.191"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_318:Spec.property_goal "pidUpdate.pointer_dereference.192"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_319:Spec.property_goal "pidUpdate.pointer_dereference.193"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_320:Spec.property_goal "pidUpdate.pointer_dereference.194"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_321:Spec.property_goal "pidUpdate.pointer_dereference.195"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_322:Spec.property_goal "pidUpdate.pointer_dereference.196"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_323:Spec.property_goal "pidUpdate.pointer_dereference.197"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_324:Spec.property_goal "pidUpdate.pointer_dereference.198"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_325:Spec.property_goal "pidUpdate.NaN.13"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_326:Spec.property_goal "pidUpdate.overflow.17"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_327:Spec.property_goal "pidUpdate.pointer_dereference.199"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_328:Spec.property_goal "pidUpdate.pointer_dereference.200"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_329:Spec.property_goal "pidUpdate.pointer_dereference.201"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_330:Spec.property_goal "pidUpdate.pointer_dereference.202"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_331:Spec.property_goal "pidUpdate.pointer_dereference.203"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_332:Spec.property_goal "pidUpdate.pointer_dereference.204"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_333:Spec.property_goal "pidUpdate.NaN.14"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_334:Spec.property_goal "pidUpdate.overflow.18"%string.
+Proof. change (Spec.RuntimeSourceControl);exact FivePIDFilteredSupport.PidTrChain.runtime_source_control. Qed.
+Theorem property_335:Spec.property_goal "pidUpdate.pointer_dereference.205"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_336:Spec.property_goal "pidUpdate.pointer_dereference.206"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_337:Spec.property_goal "pidUpdate.pointer_dereference.207"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_338:Spec.property_goal "pidUpdate.pointer_dereference.208"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_339:Spec.property_goal "pidUpdate.pointer_dereference.209"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_340:Spec.property_goal "pidUpdate.pointer_dereference.210"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_341:Spec.property_goal "pidUpdate.pointer_dereference.211"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_342:Spec.property_goal "pidUpdate.pointer_dereference.212"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_343:Spec.property_goal "pidUpdate.pointer_dereference.213"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_344:Spec.property_goal "pidUpdate.pointer_dereference.214"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_345:Spec.property_goal "pidUpdate.pointer_dereference.215"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+Theorem property_346:Spec.property_goal "pidUpdate.pointer_dereference.216"%string.
+Proof. change (Spec.NoError);exact no_error_proved. Qed.
+

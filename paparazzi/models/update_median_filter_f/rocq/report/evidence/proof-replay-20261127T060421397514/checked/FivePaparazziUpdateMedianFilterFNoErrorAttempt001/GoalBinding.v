@@ -1,0 +1,4 @@
+Require Import FivePaparazziUpdateMedianFilterFNoErrorV2.Spec.
+Require Import FivePaparazziUpdateMedianFilterFNoErrorAttempt001.Proof.
+Definition goal_0 : FivePaparazziUpdateMedianFilterFNoErrorV2.Spec.Goal := FivePaparazziUpdateMedianFilterFNoErrorAttempt001.Proof.generated_no_error_goal.
+Print Assumptions goal_0.

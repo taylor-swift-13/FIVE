@@ -1,0 +1,42 @@
+FILE paparazzi/relations/trig_plain_compressed_12/support/ClosedCalls.v
+Lemma no_calls_hole : forall from to C,Csem.context from to C ->forall a,no_calls(C a)=true->no_calls a=true
+with no_calls_list_hole : forall from C,Csem.contextlist from C ->forall a,no_calls_list(C a)=true->no_calls a=true.
+Lemma designator_no_calls : forall e a,designator e a->no_calls a=true.
+Lemma designator_no_call_context : forall e from C fn args ty,
+ Csem.context from RV C ->designator e(C(Ecall fn args ty))->False.
+Lemma origin_call_replace : forall from to C,Csem.context from to C ->from=RV ->forall e fn args ty v,
+ origin_expr e(C(Ecall fn args ty))->origin_expr e(C(Eval v ty))
+with origin_call_list_replace : forall from C,Csem.contextlist from C ->from=RV ->forall e fn args ty v,
+ origin_exprlist e(C(Ecall fn args ty))->origin_exprlist e(C(Eval v ty)).
+Lemma origin_call_internal : forall e a m fd args ty,
+ origin_expr e a->callred ge a m fd args ty->exists f,fd=Internal f/\allowed f.
+Lemma closed_cont_call : forall k e,closed_cont e k->closed_cont e(call_cont k).
+Lemma closed_cont_call_any : forall k e,is_call_cont k->closed_cont e k->forall e',closed_cont e' k.
+Lemma closed_callback_free : forall S,closed_state S->callback_free_state S.
+FILE paparazzi/relations/lowpass_roundoff_bound/support/CallMemory.v
+Theorem update_call_summary_valid:forall m b p tc li lo value,
+ Initialized m b p tc li lo ->
+ exists mf,state_eval Execution.ge(Execution.entry(Args b p value)m)=Some(Vsingle(output tc li lo value),mf) /\Post m mf b p tc li lo value /\ (forall q,Mem.valid_block m q->Mem.valid_block mf q).
+FILE paparazzi/models/stab_sp_to_eulers_i/rocq/support/CallPrefix.v
+Lemma call_immediate : forall ge e m a fd vs ty,
+ pure_call ge e m a fd vs ty ->imm_safe ge e RV a m.
+Lemma call_context_defined : forall from C,context from RV C ->forall ge e m a fd vs ty,
+ pure_call ge e m(C a)fd vs ty ->imm_safe ge e from a m.
+Lemma pure_call_not_stuck : forall ge e m a fd vs ty,
+ pure_call ge e m a fd vs ty ->Csem.not_stuck ge e a m.
+Lemma call_lred : forall ge e m from C a a' m' fd vs ty,
+ context from RV C ->from=LV ->lred ge e a m a' m' ->
+ pure_call ge e m(C a)fd vs ty ->
+ m'=m /\ pure_call ge e m(C a')fd vs ty /\ call_rank(C a')<call_rank(C a).
+Lemma call_rred : forall ge e m C a a' m' t fd vs ty,
+ context RV RV C ->rred ge a m t a' m' ->
+ pure_call ge e m(C a)fd vs ty ->
+ m'=m /\ pure_call ge e m(C a')fd vs ty /\ call_rank(C a')<call_rank(C a).
+Lemma call_callred : forall ge e m C a fd0 vs0 ty0 fd vs ty,
+ context RV RV C ->callred ge a m fd0 vs0 ty0 ->
+ pure_call ge e m(C a)fd vs ty ->
+ fd0=fd /\ vs0=vs /\ ty0=ty /\ (forall x,C x=x).
+Theorem pure_call_prefix_total : forall ge Q f e m k a fd vs ty,
+ pure_call ge e m a fd vs ty ->
+ total ge Q(Callstate fd vs(Kcall f e(fun x=>x)ty k)m) ->
+ total ge Q(ExprState f a k e m).

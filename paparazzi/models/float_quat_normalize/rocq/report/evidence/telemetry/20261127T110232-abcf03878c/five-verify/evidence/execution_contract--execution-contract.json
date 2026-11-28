@@ -1,0 +1,133 @@
+{
+  "purpose": "execution-translation",
+  "status": "proved",
+  "execution_backend": "compcert-csyntax-cexec",
+  "request_sha256": "540a5732b8a0139b2983830388e4e2c89e7aa94708686e8efc20590495c054f9",
+  "backend_manifest_sha256": "1236064f8e7d15fbf4f8ccd768cac9bfa17efb233457f2f4ee6b8b8b088c031c",
+  "execution_domain": "All machine argument lists and CompCert memory states. The execution model does not enforce CBMC or Rocq proof preconditions.",
+  "domain_restrictions": [],
+  "execution_entry": {
+    "module": "FiveQuatNormalize.Execution",
+    "symbol": "entry",
+    "source": "paparazzi/models/float_quat_normalize/align/model/Execution.v",
+    "sha256": "00681a814617f57e085390e3ae758ea9f866b7bb87cc44dd6c7988fed9476dbc"
+  },
+  "source_semantics": {
+    "id": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "target": {
+      "semantics": "CompCert Csem/Cexec",
+      "version": "3.17",
+      "arch": "x86",
+      "model": "64",
+      "abi": "standard",
+      "bitsize": 64,
+      "system": "linux",
+      "endianness": "little",
+      "float32": "IEEE754 binary32",
+      "rounding": "round-to-nearest-ties-to-even",
+      "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+      "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+    },
+    "source_sha256": {
+      "paparazzi/models/float_quat_normalize/prepare/source/COPYING.upstream": "1ca3e8f71b7de618968e7ea9fe47822d9e704dc476aef8544033abedec355225",
+      "paparazzi/models/float_quat_normalize/prepare/source/bindings.json": "661a830a1cb86b1b450e899975895ed4baa3a426cd140267f99bf7ad38aa2114",
+      "paparazzi/models/float_quat_normalize/prepare/source/five_sqrtf.c": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "paparazzi/models/float_quat_normalize/prepare/source/float.h": "05753fdb9a5dea118763427e08e893a83b02baac658c890b9ab063dcf603e793",
+      "paparazzi/models/float_quat_normalize/prepare/source/float_quat_normalize.c": "7273366c7b1abe50f1a5e9ad8e8f0e2c12e6ec108d3af3af29e1fb8fb5a10511",
+      "paparazzi/models/float_quat_normalize/prepare/source/quat_types.h": "ec6b5660924733cd4f232de954dbb44379ca3112ef2499cd2542d6927884ee9f",
+      "paparazzi/models/float_quat_normalize/prepare/source/stdint.h": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817",
+      "paparazzi/models/float_quat_normalize/align/model/Source.v": "c4fc0e18ab114a4152cd377c0b6494a06207e18a57a8120866f1588a6307fcbb",
+      "paparazzi/models/float_quat_normalize/align/model/Execution.v": "00681a814617f57e085390e3ae758ea9f866b7bb87cc44dd6c7988fed9476dbc"
+    }
+  },
+  "obligations": [
+    {
+      "id": "domain-preservation",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.domain_preservation",
+      "coverage": "All argument lists and all CompCert memory states retain the unchanged original Internal entry. Safety preconditions do not constrain the execution model.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "floating-point-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.reachable_step_correspondence",
+      "coverage": "Exact reachable raw Cexec/Csem successor equivalence preserves all binary32 and helper operations, including NaN/Inf and every evaluation order.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "machine-integer-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.reachable_step_correspondence",
+      "coverage": "The same raw successor equivalence preserves the software helper integer, union bit, cast and pointer operations under the fixed x86-64 target.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "memory-access-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.reachable_step_correspondence",
+      "coverage": "Identical original block/offset, permission, lifetime, load/store and error states on every reachable transition.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "control-and-exhaustion-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.whole_execution_correspondence",
+      "coverage": "All finite traces and successors coincide without fuel, including helper calls and returns.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "normal-result-and-memory-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.normal_result_memory_correspondence",
+      "coverage": "Normal return value and final memory coincide; observe_bytes is exactly Mem.loadbytes on the same memory for arbitrary block/offset/length. No numeric relation replaces memval observations.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "invalid-operation-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.invalid_operation_correspondence",
+      "coverage": "Non-returning states with no source successor coincide with no executable successor. The actual state and failed-write prefix are identical.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "whole-execution-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveQuatProof.Closure.whole_execution_correspondence",
+      "coverage": "All original finite executions coincide over unrestricted arguments and memory; exact one-step equivalence covers each edge of any infinite execution.",
+      "evidence": [
+        "paparazzi/models/float_quat_normalize/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    }
+  ],
+  "alignment_issues": [],
+  "external_library_bindings": {},
+  "external_environment": "Prepared sqrtf is the concrete included five_sqrtf implementation. No reachable user callback, volatile I/O, inline assembly or external library call. SourceClosure permits only executable CompCert builtins in its type-compatible global overapproximation. Exact correspondence holds for arbitrary callback arguments, so quiet-world closure removes no source transition.",
+  "trusted_boundary": "Recorded CompCert frontend and inherited CompCert/Flocq/Stdlib assumptions. No original libm equivalence, numerical unit-norm property, or native compiler/hardware equivalence is asserted.",
+  "cbmc_recheck": {
+    "mode": "none"
+  }
+}

@@ -1,0 +1,78 @@
+SOURCE sw/airborne/math/pprz_algebra_float.h 1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b
+31: #ifndef PPRZ_ALGEBRA_FLOAT_H
+32: #define PPRZ_ALGEBRA_FLOAT_H
+33: 
+34: #ifdef __cplusplus
+35: extern "C" {
+36: #endif
+37: 
+38: #include "pprz_algebra.h"
+39: #include "message_pragmas.h"
+40: 
+41: #include <math.h>
+42: #include <float.h> // for FLT_MIN
+43: 
+44: /* this seems to be missing for some arch */
+45: #ifndef M_SQRT2
+46: #define M_SQRT2         1.41421356237309504880
+47: #endif
+48: 
+49: struct FloatVect2 {
+50:   float x;
+51:   float y;
+52: };
+53: 
+54: struct FloatVect3 {
+55:   float x;
+56:   float y;
+57:   float z;
+58: };
+59: 
+60: /**
+61:  * @brief Roation quaternion
+62:  */
+63: struct FloatQuat {
+64:   float qi;
+65:   float qx;
+66:   float qy;
+67:   float qz;
+68: };
+376: #define FLOAT_QUAT_NORM2(_q) (SQUARE((_q).qi) + SQUARE((_q).qx) + SQUARE((_q).qy) + SQUARE((_q).qz))
+377: 
+378: static inline float float_quat_norm(const struct FloatQuat *q)
+379: {
+380:   return sqrtf(SQUARE(q->qi) + SQUARE(q->qx) +  SQUARE(q->qy) + SQUARE(q->qz));
+381: }
+382: 
+383: static inline void float_quat_normalize(struct FloatQuat *q)
+384: {
+385:   float qnorm = float_quat_norm(q);
+386:   if (qnorm > FLT_MIN) {
+387:     q->qi = q->qi / qnorm;
+388:     q->qx = q->qx / qnorm;
+389:     q->qy = q->qy / qnorm;
+390:     q->qz = q->qz / qnorm;
+391:   }
+392: }
+SOURCE sw/airborne/math/pprz_algebra.h f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0
+36: #ifndef PPRZ_ALGEBRA_H
+37: #define PPRZ_ALGEBRA_H
+38: 
+39: #ifdef __cplusplus
+40: extern "C" {
+41: #endif
+42: 
+43: #include <float.h>  /* for FLT_EPSILON */
+44: #include <string.h> /* for memcpy      */
+45: #include "std.h"  /* for ABS */
+46: #include "math.h" /* for log and fabs */
+47: 
+48: #define SQUARE(_a) ((_a)*(_a))
+DIR /home/yangfp/five/.tools/bin
+[]
+DIR /home/yangfp/.opam/five/bin
+[('clightgen', None), ('ccomp', None), ('rocqchk', None), ('rocq', None), ('rocq.byte', None)]
+DIR /home/yangfp/.opam/five/lib/compcert
+[('include', None), ('libcompcert.a', None)]
+DIR /home/yangfp/.opam/five/.opam-switch/sources
+[]

@@ -1,0 +1,116 @@
+{
+  "schema": "five-reset-protocol-review/1",
+  "status": "reviewed",
+  "commit": "d794c5ca081d19aa1e1bbcb6fd4a3711784fb8b1",
+  "source_audit": "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/20261125T210610-ae68642338/five-verify/evidence/upstream-callers/audit.json",
+  "scanned_committed_c_header_files": 790,
+  "direct_call_counts": {
+    "lpf2pInit": 10,
+    "pidReset": 14,
+    "attitudeControllerResetRollAttitudePID": 1,
+    "attitudeControllerResetPitchAttitudePID": 1,
+    "attitudeControllerResetAllPID": 2,
+    "positionControllerResetAllPID": 3,
+    "positionControllerResetAllfilters": 2,
+    "filterReset": 6
+  },
+  "findings": [
+    {
+      "claim": "pid.h documents PID-error reset separately from D-filter reset, rather than promising complete state erasure.",
+      "references": [
+        {
+          "path": "src/utils/interface/pid.h",
+          "lines": [
+            86,
+            92,
+            164,
+            172
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "pidReset writes only error/prevMeasured/integ/deriv. pidInit and enabled filterReset call lpf2pInit; filterReset first sets enableDFilter and only initializes the filter when true.",
+      "references": [
+        {
+          "path": "src/utils/src/pid.c",
+          "lines": [
+            34,
+            55,
+            151,
+            157,
+            205,
+            210
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "attitude reset helpers use8 direct pidReset calls; positionControllerResetAllPID uses6. positionControllerResetAllfilters separately uses6 filterReset calls.",
+      "references": [
+        {
+          "path": "src/modules/src/controller/attitude_pid_controller.c",
+          "lines": [
+            173,
+            190
+          ]
+        },
+        {
+          "path": "src/modules/src/controller/position_controller_pid.c",
+          "lines": [
+            269,
+            285
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "controllerPidReinitialize explicitly pairs positionControllerResetAllPID with positionControllerResetAllfilters, then resets attitude PID. The assist-mode initiation path also pairs the position reset functions.",
+      "references": [
+        {
+          "path": "src/modules/src/controller/controller_pid.c",
+          "lines": [
+            43,
+            49
+          ]
+        },
+        {
+          "path": "src/modules/src/crtp_commander_rpyt.c",
+          "lines": [
+            146,
+            150
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "The shown INDI zero-thrust branch calls attitude and position PID reset groups without a filter-reset call in that branch. This is a source observation, not a whole-controller execution/requirements proof.",
+      "references": [
+        {
+          "path": "src/modules/src/controller/controller_indi.c",
+          "lines": [
+            314,
+            325
+          ]
+        }
+      ]
+    },
+    {
+      "claim": "lpf2pReset appears only as declaration and definition in the committed C/H scan; no call occurrence was found in this exact scope.",
+      "references": [
+        {
+          "path": "src/utils/interface/filter.h"
+        },
+        {
+          "path": "src/utils/src/filter.c"
+        }
+      ]
+    }
+  ],
+  "interpretation": "The verified counterexample refutes reset-history independence for the fixed legal initialized state family. The API explicitly describes a partial error reset and clients can pair separate reset functions. No full-reset requirement omission, deployment bug, flight reachability, default gain/rate configuration or whole-firmware behavior is claimed.",
+  "limitations": [
+    "Committed archive only; submodule/generated configurations and flight execution/reachability are not proved.",
+    "Lexical call sites plus actual source contexts support documentation review, not whole-firmware control-flow verification."
+  ],
+  "cost_scope": "Actual source-retrieval/review interval; overlaps final kernel/index administration on the same actor. Event-ID union rather than invented exclusive allocation."
+}

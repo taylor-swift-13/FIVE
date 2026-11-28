@@ -1,0 +1,83 @@
+{
+  "entry": "stab_sp_to_eulers_i",
+  "entry_file": "stab_sp_to_eulers_i.c",
+  "signature": "struct Int32Eulers (struct StabilizationSetpoint *)",
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "nearest ties to even"
+  },
+  "prepared_source": {
+    "path": "stab_sp_to_eulers_i.c",
+    "sha256": "ed9aadb687f034b443027ca9e385012028f730f7b6b662281687e008e498bf84"
+  },
+  "dependencies": [
+    {
+      "path": "StabilizationShared.h",
+      "sha256": "ea934f2af32b16fabf2571d962e9bebfc19de0d6aa0a171ac2d129b1f56de7cb"
+    },
+    {
+      "path": "pprz_itrig_sin.c",
+      "sha256": "66d9c23cb96081dad4dc37545e482dade648afffa86bf1ebfa4555f1de11aaa9"
+    },
+    {
+      "path": "pprz_trig_config.h",
+      "sha256": "fcbb54fef36a797e0a2102d49a7f1027a6b8efb18e031440c0fb087a1cff78b5"
+    }
+  ],
+  "external_bindings": [
+    {
+      "original": "orientationCalcEulers_i",
+      "actual": "orientationCalcEulers_i",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "orientationCalcEulers_f",
+      "actual": "orientationCalcEulers_f",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "int32_eulers_of_quat",
+      "actual": "int32_eulers_of_quat",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "sinf",
+      "actual": "sinf",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "cosf",
+      "actual": "cosf",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    }
+  ],
+  "configuration": {
+    "consumer": "stabilization_attitude_euler_int.c",
+    "call": "stab_att_sp_euler = stab_sp_to_eulers_i(sp);",
+    "setpoint_type": "STAB_SP_LTP",
+    "setpoint_format": "STAB_SP_INT",
+    "trig_backend": "plain original 6434-element table",
+    "proof_state": "warm ORREP_EULER_I cache, measured yaw 0",
+    "model_domain": "all machine pointer inputs and memories, all original branches retained"
+  },
+  "limitations": [
+    "Open component: cold orientation and quaternion/float conversion external definitions are not linked. No closed-domain execution-correspondence claim.",
+    "Concrete warm LTP INT witness is required to demonstrate a quiet execution independently of all external callbacks.",
+    "Actual Euler-int consumer calls this conversion; proof target is its returned attitude setpoint, not subsequent reference dynamics or achieved aircraft attitude."
+  ],
+  "source_provenance": "../report/evidence/source-slices.json"
+}

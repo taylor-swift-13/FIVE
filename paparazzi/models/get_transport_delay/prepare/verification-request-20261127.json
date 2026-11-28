@@ -1,0 +1,39 @@
+{
+  "schema": "five-verification-request/1",
+  "function": "get_transport_delay",
+  "entry": "get_transport_delay",
+  "generate": [
+    "no_error",
+    "termination"
+  ],
+  "prove": [
+    "no_error",
+    "termination"
+  ],
+  "cbmc_recheck": {
+    "mode": "none"
+  },
+  "relation": null,
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+    "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+  },
+  "proof_inputs": "Readable initialized84-byte TransportDelay; symbolic delay_samples0..20 and write_index0..19 matching public initializer/update ranges;20 arbitrary binary32 buffer values including NaN/Inf. No added read-index safety condition.",
+  "cbmc_checks": "Traditional unchanged-body symbolic memory/pointer/bounds/signed-overflow/division checks; genuine failures retained.",
+  "cbmc_bounds": {
+    "unwind": 22,
+    "unwinding_assertions": true
+  },
+  "request_note": "2026-11-27 user continuation: skip independent Rocq CBMC recheck; retain original C BMC; investigate actual initializer/update caller reachability and exact getter safety restrictions.",
+  "safe_restriction": "For 0<=write_index<20 and 0<=delay_samples<=20, exclude (write_index=0,delay_samples=20); uniform delay bound0..19 permits all write indices. Valid readable initialized struct/buffer is independently required."
+}

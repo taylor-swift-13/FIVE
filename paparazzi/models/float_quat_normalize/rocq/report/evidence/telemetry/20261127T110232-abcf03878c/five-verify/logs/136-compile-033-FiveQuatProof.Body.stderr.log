@@ -1,0 +1,49 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_normalize/rocq/report/evidence/development/033/FiveQuatProof/Body.v", line 168, characters 11-15:
+Error:
+In environment
+original : mem
+b : block
+p : ptrofs
+QM : QMemory original b p
+e : env
+ma, m : mem
+bp : block
+AL :
+  do_alloc_variables Locals.QE.ge empty_env original (decls true) = (e, ma)
+BIND :
+  sem_bind_parameters Locals.QE.ge quiet e ma [(Locals.QS._q, qptr)]
+    [Vptr b p] =
+  Some m
+LOOK : e ! Locals.QS._q = Some (bp, qptr)
+PTR : Mem.load Mint64 m bp 0 = Some (Vptr b p)
+L : Locals original e m (decls true)
+FRAME : Frame original m
+QM' : QMemory m b p
+bn : block
+NLOOK : e ! QS._qnorm = Some (bn, tfloat)
+res : float32
+CALL :
+  forall (Q : val -> mem -> Prop) (base : cont),
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Norm.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Norm.QE.ge Q
+    (Callstate (Internal Norm.QS.f_float_quat_norm) [Vptr b p] base m)
+The term "CALL" has type
+ "forall (Q : val -> mem -> Prop) (base : cont),
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Norm.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Norm.QE.ge Q
+    (Callstate (Internal Norm.QS.f_float_quat_norm) [Vptr b p] base m)"
+while it is expected to have type
+ "forall base : cont,
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf ->
+   total QE.ge (fun (_ : val) (_ : mem) => True)
+     (Returnstate (Vsingle res) base mf)) ->
+  total QE.ge (fun (_ : val) (_ : mem) => True)
+    (Callstate (Internal QS.f_float_quat_norm) [Vptr b p] base m)"
+(cannot unify "cont" and "val -> mem -> Prop").
+

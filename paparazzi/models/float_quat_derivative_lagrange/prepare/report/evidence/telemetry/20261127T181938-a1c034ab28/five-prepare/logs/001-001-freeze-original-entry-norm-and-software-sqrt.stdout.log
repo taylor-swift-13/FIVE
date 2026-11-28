@@ -1,0 +1,10 @@
+void float_quat_derivative_lagrange(struct FloatQuat *qd, const struct FloatRates *r, const struct FloatQuat *q)
+{
+  const float K_LAGRANGE = 1.;
+  const float c = K_LAGRANGE * (1 - float_quat_norm(q)) / -0.5;
+  qd->qi = -0.5 * (c * q->qi + r->p * q->qx + r->q * q->qy + r->r * q->qz);
+  qd->qx = -0.5 * (-r->p * q->qi +      c * q->qx - r->r * q->qy + r->q * q->qz);
+  qd->qy = -0.5 * (-r->q * q->qi + r->r * q->qx +      c * q->qy - r->p * q->qz);
+  qd->qz = -0.5 * (-r->r * q->qi - r->q * q->qx + r->p * q->qy +      c * q->qz);
+}
+source sha 47faa9a29fac2f202c0d34734c4ce970efa839e16aa4ba80ec497f00ffe7733e

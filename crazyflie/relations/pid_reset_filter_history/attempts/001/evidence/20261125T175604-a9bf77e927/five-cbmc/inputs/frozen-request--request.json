@@ -1,0 +1,48 @@
+{
+  "schema": "five-pid-reset-history-reuse/1",
+  "purpose": "fixed original reset/update history-independence refutation",
+  "models": [
+    {
+      "path": "crazyflie/models/pidReset/align/model/compcert-manifest.json",
+      "sha256": "40d6e2f1dcb6c63b9c20652323418830e6e07b4c85ffe9bdfbd404dbec692266"
+    },
+    {
+      "path": "crazyflie/models/pidUpdate/align/model/compcert-manifest.json",
+      "sha256": "b80fef98efb088b187d20d981f9ed913503f7c80683aa541787598b0d4d105ae"
+    }
+  ],
+  "source_input_sha256": {
+    "crazyflie/models/pidReset/prepare/source/pidReset.c": "5b9d79ea927ae7f2ca8e5eec4f5736adb178fd2bf94d31db0a8b3d1bf89f355e",
+    "crazyflie/models/pidUpdate/prepare/source/pidUpdate.c": "9e535e6fbdfef924a2d1cbb9794d31ac37b4e24c8a877c1600d4ac5f82b662bf",
+    "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/harness.c": "af5c0a2e6b0802de1cdfd2665467dc4e4aa5526b3a8eb6f7812cb1ad249ae896",
+    "crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/scope.json": "7bf7c7688417af7150b0c13b8fc2649087d90e36f6c1d1805643a00a40dd9e02"
+  },
+  "prepare_align": {
+    "reset": "new fully prepared/exported unrestricted model",
+    "update": "reused immutable original model; not_run"
+  },
+  "argv": [
+    "/home/yangfp/five/.tools/cbmc/usr/bin/cbmc",
+    "-D__CPROVER",
+    "-I/home/yangfp/five/crazyflie/models/pidReset/prepare/source",
+    "-I/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source",
+    "/home/yangfp/five/crazyflie/models/pidReset/prepare/source/pidReset.c",
+    "/home/yangfp/five/crazyflie/models/pidUpdate/prepare/source/pidUpdate.c",
+    "/home/yangfp/five/crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/inputs/harness.c",
+    "--function",
+    "main",
+    "--bounds-check",
+    "--pointer-check",
+    "--pointer-overflow-check",
+    "--div-by-zero-check",
+    "--float-div-by-zero-check",
+    "--signed-overflow-check",
+    "--float-overflow-check",
+    "--nan-check",
+    "--unwind",
+    "128",
+    "--unwinding-assertions",
+    "--trace",
+    "--json-ui"
+  ]
+}

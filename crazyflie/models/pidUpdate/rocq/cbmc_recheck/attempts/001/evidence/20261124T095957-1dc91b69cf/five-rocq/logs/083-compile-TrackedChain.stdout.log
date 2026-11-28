@@ -1,0 +1,96 @@
+CHECK_MATH
+(fp_math_guarded ge e m
+   (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat))
+CHECK_MATH
+(fp_math_guarded ge e m0
+   (Ebinop Osub
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _desired tfloat)
+         tfloat)
+      (Evalof (Evar _measured tfloat) tfloat) tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.sub (initial 0%nat) y))
+CHECK_MATH
+(fp_math_guarded ge e m1
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _kp tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _error tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE
+(finite32 (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+CHECK_MATH
+(fp_math_guarded ge e m2
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outP tfloat)
+      tfloat))
+CHECK_MATH
+(fp_binary_math_guard Oadd (Vsingle (Float32.of_bits (Int.repr 0)))
+   (Vsingle (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y))))
+CHECK_MATH
+(fp_math_guarded ge e m3
+   (Eunop Oneg
+      (Ebinop Osub (Evalof (Evar _measured tfloat) tfloat)
+         (Evalof
+            (Efield
+               (Evalof
+                  (Ederef
+                     (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                        (tptr (Tstruct __98 noattr)))
+                     (Tstruct __98 noattr))
+                  (Tstruct __98 noattr))
+               _prevMeasured tfloat)
+            tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH
+(True /\
+ True /\
+ (forall v w : val,
+  pure_rval ge e m3 (Evalof (Evar _measured tfloat) tfloat) = Some v ->
+  pure_rval ge e m3
+    (Evalof
+       (Efield
+          (Evalof
+             (Ederef
+                (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                   (tptr (Tstruct __98 noattr)))
+                (Tstruct __98 noattr))
+             (Tstruct __98 noattr))
+          _prevMeasured tfloat)
+       tfloat) =
+  Some w -> fp_binary_math_guard Osub v w))

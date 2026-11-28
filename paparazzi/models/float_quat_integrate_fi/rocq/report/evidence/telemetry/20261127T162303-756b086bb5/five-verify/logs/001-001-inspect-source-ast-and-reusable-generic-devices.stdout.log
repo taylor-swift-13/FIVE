@@ -1,0 +1,296 @@
+Definition ___compcert_i64_dtos : ident := $"__compcert_i64_dtos".
+Definition ___compcert_i64_dtou : ident := $"__compcert_i64_dtou".
+Definition ___compcert_i64_sar : ident := $"__compcert_i64_sar".
+Definition ___compcert_i64_sdiv : ident := $"__compcert_i64_sdiv".
+Definition ___compcert_i64_shl : ident := $"__compcert_i64_shl".
+Definition ___compcert_i64_shr : ident := $"__compcert_i64_shr".
+Definition ___compcert_i64_smod : ident := $"__compcert_i64_smod".
+Definition ___compcert_i64_smulh : ident := $"__compcert_i64_smulh".
+Definition ___compcert_i64_stod : ident := $"__compcert_i64_stod".
+Definition ___compcert_i64_stof : ident := $"__compcert_i64_stof".
+Definition ___compcert_i64_udiv : ident := $"__compcert_i64_udiv".
+Definition ___compcert_i64_umod : ident := $"__compcert_i64_umod".
+Definition ___compcert_i64_umulh : ident := $"__compcert_i64_umulh".
+Definition ___compcert_i64_utod : ident := $"__compcert_i64_utod".
+Definition ___compcert_i64_utof : ident := $"__compcert_i64_utof".
+Definition ___compcert_va_composite : ident := $"__compcert_va_composite".
+Definition ___compcert_va_float64 : ident := $"__compcert_va_float64".
+Definition ___compcert_va_int32 : ident := $"__compcert_va_int32".
+Definition ___compcert_va_int64 : ident := $"__compcert_va_int64".
+Definition _dp : ident := $"dp".
+Definition _dq : ident := $"dq".
+Definition _dr : ident := $"dr".
+Definition _dt : ident := $"dt".
+Definition _float_quat_integrate_fi : ident := $"float_quat_integrate_fi".
+Definition _main : ident := $"main".
+Definition _omega : ident := $"omega".
+Definition _p : ident := $"p".
+Definition _q : ident := $"q".
+Definition _qi : ident := $"qi".
+Definition _qx : ident := $"qx".
+Definition _qy : ident := $"qy".
+Definition _qz : ident := $"qz".
+Definition _r : ident := $"r".
+
+Definition f_float_quat_integrate_fi := {|
+  fn_return := tvoid;
+  fn_callconv := cc_default;
+  fn_params := ((_q, (tptr (Tstruct _FloatQuat noattr))) ::
+                (_omega, (tptr (Tstruct _FloatRates noattr))) ::
+                (_dt, tfloat) :: nil);
+  fn_vars := ((_qi, tfloat) :: (_qx, tfloat) :: (_qy, tfloat) ::
+              (_qz, tfloat) :: (_dp, tfloat) :: (_dq, tfloat) ::
+              (_dr, tfloat) :: nil);
+  fn_body :=
+(Ssequence
+  (Sdo (Eassign (Evar _qi tfloat)
+         (Evalof
+           (Efield
+             (Evalof
+               (Ederef
+                 (Evalof (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                   (tptr (Tstruct _FloatQuat noattr)))
+                 (Tstruct _FloatQuat noattr)) (Tstruct _FloatQuat noattr))
+             _qi tfloat) tfloat) tfloat))
+  (Ssequence
+    (Sdo (Eassign (Evar _qx tfloat)
+           (Evalof
+             (Efield
+               (Evalof
+                 (Ederef
+                   (Evalof (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                     (tptr (Tstruct _FloatQuat noattr)))
+                   (Tstruct _FloatQuat noattr)) (Tstruct _FloatQuat noattr))
+               _qx tfloat) tfloat) tfloat))
+    (Ssequence
+      (Sdo (Eassign (Evar _qy tfloat)
+             (Evalof
+               (Efield
+                 (Evalof
+                   (Ederef
+                     (Evalof (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                       (tptr (Tstruct _FloatQuat noattr)))
+                     (Tstruct _FloatQuat noattr))
+                   (Tstruct _FloatQuat noattr)) _qy tfloat) tfloat) tfloat))
+      (Ssequence
+        (Sdo (Eassign (Evar _qz tfloat)
+               (Evalof
+                 (Efield
+                   (Evalof
+                     (Ederef
+                       (Evalof (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                         (tptr (Tstruct _FloatQuat noattr)))
+                       (Tstruct _FloatQuat noattr))
+                     (Tstruct _FloatQuat noattr)) _qz tfloat) tfloat) tfloat))
+        (Ssequence
+          (Sdo (Eassign (Evar _dp tfloat)
+                 (Ebinop Omul
+                   (Ebinop Omul
+                     (Eval (Vfloat (Float.of_bits (Int64.repr 4602678819172646912))) tdouble)
+                     (Evalof (Evar _dt tfloat) tfloat) tdouble)
+                   (Evalof
+                     (Efield
+                       (Evalof
+                         (Ederef
+                           (Evalof
+                             (Evar _omega (tptr (Tstruct _FloatRates noattr)))
+                             (tptr (Tstruct _FloatRates noattr)))
+                           (Tstruct _FloatRates noattr))
+                         (Tstruct _FloatRates noattr)) _p tfloat) tfloat)
+                   tdouble) tfloat))
+          (Ssequence
+            (Sdo (Eassign (Evar _dq tfloat)
+                   (Ebinop Omul
+                     (Ebinop Omul
+                       (Eval (Vfloat (Float.of_bits (Int64.repr 4602678819172646912))) tdouble)
+                       (Evalof (Evar _dt tfloat) tfloat) tdouble)
+                     (Evalof
+                       (Efield
+                         (Evalof
+                           (Ederef
+                             (Evalof
+                               (Evar _omega (tptr (Tstruct _FloatRates noattr)))
+                               (tptr (Tstruct _FloatRates noattr)))
+                             (Tstruct _FloatRates noattr))
+                           (Tstruct _FloatRates noattr)) _q tfloat) tfloat)
+                     tdouble) tfloat))
+            (Ssequence
+              (Sdo (Eassign (Evar _dr tfloat)
+                     (Ebinop Omul
+                       (Ebinop Omul
+                         (Eval (Vfloat (Float.of_bits (Int64.repr 4602678819172646912))) tdouble)
+                         (Evalof (Evar _dt tfloat) tfloat) tdouble)
+                       (Evalof
+                         (Efield
+                           (Evalof
+                             (Ederef
+                               (Evalof
+                                 (Evar _omega (tptr (Tstruct _FloatRates noattr)))
+                                 (tptr (Tstruct _FloatRates noattr)))
+                               (Tstruct _FloatRates noattr))
+                             (Tstruct _FloatRates noattr)) _r tfloat) tfloat)
+                       tdouble) tfloat))
+              (Ssequence
+                (Sdo (Eassign
+                       (Efield
+                         (Evalof
+                           (Ederef
+                             (Evalof
+                               (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                               (tptr (Tstruct _FloatQuat noattr)))
+                             (Tstruct _FloatQuat noattr))
+                           (Tstruct _FloatQuat noattr)) _qi tfloat)
+                       (Ebinop Osub
+                         (Ebinop Osub
+                           (Ebinop Osub (Evalof (Evar _qi tfloat) tfloat)
+                             (Ebinop Omul (Evalof (Evar _dp tfloat) tfloat)
+                               (Evalof (Evar _qx tfloat) tfloat) tfloat)
+                             tfloat)
+                           (Ebinop Omul (Evalof (Evar _dq tfloat) tfloat)
+                             (Evalof (Evar _qy tfloat) tfloat) tfloat)
+                           tfloat)
+                         (Ebinop Omul (Evalof (Evar _dr tfloat) tfloat)
+                           (Evalof (Evar _qz tfloat) tfloat) tfloat) tfloat)
+                       tfloat))
+                (Ssequence
+                  (Sdo (Eassign
+                         (Efield
+                           (Evalof
+                             (Ederef
+                               (Evalof
+                                 (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                                 (tptr (Tstruct _FloatQuat noattr)))
+                               (Tstruct _FloatQuat noattr))
+                             (Tstruct _FloatQuat noattr)) _qx tfloat)
+                         (Ebinop Osub
+                           (Ebinop Oadd
+                             (Ebinop Oadd
+                               (Ebinop Omul (Evalof (Evar _dp tfloat) tfloat)
+                                 (Evalof (Evar _qi tfloat) tfloat) tfloat)
+                               (Evalof (Evar _qx tfloat) tfloat) tfloat)
+                             (Ebinop Omul (Evalof (Evar _dr tfloat) tfloat)
+                               (Evalof (Evar _qy tfloat) tfloat) tfloat)
+                             tfloat)
+                           (Ebinop Omul (Evalof (Evar _dq tfloat) tfloat)
+                             (Evalof (Evar _qz tfloat) tfloat) tfloat)
+                           tfloat) tfloat))
+                  (Ssequence
+                    (Sdo (Eassign
+                           (Efield
+                             (Evalof
+                               (Ederef
+                                 (Evalof
+                                   (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                                   (tptr (Tstruct _FloatQuat noattr)))
+                                 (Tstruct _FloatQuat noattr))
+                               (Tstruct _FloatQuat noattr)) _qy tfloat)
+                           (Ebinop Oadd
+                             (Ebinop Oadd
+                               (Ebinop Osub
+                                 (Ebinop Omul
+                                   (Evalof (Evar _dq tfloat) tfloat)
+                                   (Evalof (Evar _qi tfloat) tfloat) tfloat)
+                                 (Ebinop Omul
+                                   (Evalof (Evar _dr tfloat) tfloat)
+                                   (Evalof (Evar _qx tfloat) tfloat) tfloat)
+                                 tfloat) (Evalof (Evar _qy tfloat) tfloat)
+                               tfloat)
+                             (Ebinop Omul (Evalof (Evar _dp tfloat) tfloat)
+                               (Evalof (Evar _qz tfloat) tfloat) tfloat)
+                             tfloat) tfloat))
+                    (Sdo (Eassign
+                           (Efield
+                             (Evalof
+                               (Ederef
+                                 (Evalof
+                                   (Evar _q (tptr (Tstruct _FloatQuat noattr)))
+                                   (tptr (Tstruct _FloatQuat noattr)))
+                                 (Tstruct _FloatQuat noattr))
+                               (Tstruct _FloatQuat noattr)) _qz tfloat)
+                           (Ebinop Oadd
+                             (Ebinop Osub
+                               (Ebinop Oadd
+                                 (Ebinop Omul
+                                   (Evalof (Evar _dr tfloat) tfloat)
+                                   (Evalof (Evar _qi tfloat) tfloat) tfloat)
+                                 (Ebinop Omul
+                                   (Evalof (Evar _dq tfloat) tfloat)
+                                   (Evalof (Evar _qx tfloat) tfloat) tfloat)
+                                 tfloat)
+                               (Ebinop Omul (Evalof (Evar _dp tfloat) tfloat)
+                                 (Evalof (Evar _qy tfloat) tfloat) tfloat)
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps AST Values Memory Ctypes Csem.
+From FiveGuidanceAllocation Require Import StackAllocation.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition region_block(r:block*Z*Z):block:=let '(b,_,_):=r in b.
+Lemma map_norepet_inv:forall(A B:Type)(f:A->B)xs,list_norepet(map f xs)->list_norepet xs.
+Proof.
+ intros A B f xs;induction xs as[|x xs IH];intros ND;[constructor|].
+ inversion ND;subst;constructor.
+ - intro IN;match goal with H:~In(f x)(map f xs)|-_=>apply H;apply in_map;exact IN end.
+ - apply IH;assumption.
+Qed.
+Lemma env_blocks_norepet:forall(ge:Csem.genv)e,env_separated e ->list_norepet(map region_block(blocks_of_env ge e)).
+Proof.
+ intros ge e SEP;unfold blocks_of_env;rewrite map_map.
+ apply list_map_norepet.
+ - eapply map_norepet_inv;apply PTree.elements_keys_norepet.
+ - intros[id1[b1 ty1]][id2[b2 ty2]]IN1 IN2 NE;cbn.
+   intro EQ;subst b2;apply NE.
+   pose proof(PTree.elements_complete _ _ _ IN1)as L1.
+   pose proof(PTree.elements_complete _ _ _ IN2)as L2.
+   assert(ID:id1=id2)by(eapply SEP;eauto);subst id2.
+   rewrite L1 in L2;injection L2 as TY;subst ty2;reflexivity.
+Qed.
+Lemma free_regions:forall regions m,
+ list_norepet(map region_block regions) ->
+ (forall b lo hi,In(b,lo,hi)regions ->Mem.range_perm m b lo hi Cur Freeable) ->
+ exists mf,Mem.free_list m regions=Some mf /\
+ (forall ch b ofs,~In b(map region_block regions)->Mem.load ch mf b ofs=Mem.load ch m b ofs) /\
+ (forall ch b ofs p,~In b(map region_block regions)->Mem.valid_access m ch b ofs p->Mem.valid_access mf ch b ofs p).
+Proof.
+ intros regions;induction regions as[|[[b lo]hi]regions IH];intros m ND FREE.
+ - exists m;split;[reflexivity|split;auto].
+ - cbn in ND;inversion ND as[|? ? NOT NDREST];subst.
+   destruct(Mem.range_perm_free m b lo hi(FREE b lo hi(or_introl eq_refl)))as[ma F].
+   assert(REST:forall bx lox hix,In(bx,lox,hix)regions->Mem.range_perm ma bx lox hix Cur Freeable).
+   { intros bx lox hix IN ofs RANGE;eapply Mem.perm_free_1;[exact F| |].
+     - left;intro EQ;subst bx;apply NOT;apply in_map with(f:=region_block)in IN;exact IN.
+     - apply(FREE bx lox hix);[right;exact IN|exact RANGE]. }
+   destruct(IH ma NDREST REST)as[mf[FF[LOAD ACCESS]]].
+   exists mf;split;[cbn[Mem.free_list];rewrite F;exact FF|]. split.
+   + intros ch bx ofs NP;rewrite LOAD by(cbn in NP;tauto).
+     erewrite Mem.load_free by(exact F||(left;cbn in NP;intuition congruence));reflexivity.
+   + intros ch bx ofs p NP VA;apply ACCESS;[cbn in NP;tauto|].
+     eapply Mem.valid_access_free_1;[exact F|exact VA|left;cbn in NP;intuition congruence].
+Qed.
+Lemma free_environment:forall(ge:Csem.genv)e m,
+ env_separated e ->
+ (forall id b ty,e!id=Some(b,ty)->Mem.range_perm m b 0(sizeof ge ty)Cur Freeable) ->
+ exists mf,Mem.free_list m(blocks_of_env ge e)=Some mf /\
+ (forall ch b ofs,(forall id ty,e!id=Some(b,ty)->False)->Mem.load ch mf b ofs=Mem.load ch m b ofs) /\
+ (forall ch b ofs p,(forall id ty,e!id=Some(b,ty)->False)->Mem.valid_access m ch b ofs p->Mem.valid_access mf ch b ofs p).
+Proof.
+ intros ge e m SEP FREE.
+ destruct(free_regions(blocks_of_env ge e)m(env_blocks_norepet ge e SEP))as[mf[FF[LOAD ACCESS]]].
+ - intros b lo hi IN;unfold blocks_of_env in IN;apply in_map_iff in IN as[[id[bx ty]][EQ IN]].
+   cbn in EQ;injection EQ as EB EL EH;subst bx lo hi.
+   eapply FREE;eapply PTree.elements_complete;exact IN.
+ - exists mf;split;[exact FF|]. split.
+   + intros ch b ofs OUT;apply LOAD;intro IN.
+     unfold blocks_of_env in IN;rewrite map_map in IN;apply in_map_iff in IN as[[id[bx ty]][EQ IN]].
+     cbn in EQ;subst bx;apply(OUT id ty);eapply PTree.elements_complete;exact IN.
+   + intros ch b ofs p OUT VA;apply ACCESS;[|exact VA];intro IN.
+     unfold blocks_of_env in IN;rewrite map_map in IN;apply in_map_iff in IN as[[id[bx ty]][EQ IN]].
+     cbn in EQ;subst bx;apply(OUT id ty);eapply PTree.elements_complete;exact IN.
+Qed.
+Print Assumptions free_environment.
+Lemma range_perm_access_preserved:forall m mf,
+ (forall ch b ofs p,Mem.valid_access m ch b ofs p->Mem.valid_access mf ch b ofs p)->
+ forall b lo hi p,Mem.range_perm m b lo hi Cur p->Mem.range_perm mf b lo hi Cur p.
+Proof.
+ intros m mf KEEP b lo hi p RANGE ofs BOUNDS.
+ assert(VA:Mem.valid_access m Mint8unsigned b ofs p).
+ { unfold Mem.valid_access;split.

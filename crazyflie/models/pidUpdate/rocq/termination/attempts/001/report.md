@@ -1,0 +1,11 @@
+# Termination attempt 001
+
+PROVED: `FivePIDTermination.Proof.termination_proved : FivePIDTermination.Spec.Termination`. Every original Csem successor is covered for arbitrary args/memory. Actual six-function callgraph and all generated declarations are checked by finite function-target budgets; no path enumeration, numerical domain restriction, assumed return or future execution appears. The first budget omitted sufficient cost for __FLOAT_BITS and failed; raw compiler log remains. The revised budget and every function body/activation check compile and independent kernel checks pass.
+
+Model: original CompCert 3.17 Csyntax/Csem/Cexec export, FiveCrazyfliePID, x86-64 standard Linux ABI, little endian, binary32 RN-even and frozen NaN policy. Source/model/spec/semantic dependency hashes are in inputs.json and evidence/goal-validation.json. Actual imports include the unchanged generic WeightedTermination/TargetTermination proof libraries from recorded repository paths, never another model theorem.
+
+Requested and runtime-observed gpt-6.1-sol ultra; runtime receipt is prepare/report/evidence/runtime.json. The exact statement certificate, compilation, Print Assumptions and direct independent `rocq check` receipts are in evidence. Inherited assumptions: ClassicalDedekindReals.sig_not_dec, sig_forall_dec, FunctionalExtensionality.functional_extensionality_dep, Classical_Prop.classic, Events.external_functions_sem and Events.inline_assembly_sem. These are inherited CompCert/library semantics; there is no new axiom or assumed libm contract and no reachable ordinary external call.
+
+check.py rebuilds permanent checked source snapshots, records direct compile/check commands through the attempt run, and keeps actual failed/retried commands. costs.json records the real attempt boundary including all retries, cache/reasoning subsets, direct wall and sampled tool memory; this is a subset of parent Rocq-stage accounting, never added twice. No-error, normal-return existence and property recheck are not conclusions of this theorem.
+
+Model configuration: [common frozen target, source/binding hashes and Sol Ultra runtime](../../../../README.md#model-configuration). This termination statement quantifies arbitrary arguments and memories; the numerical working domain applies to the separate safety and relation claims.

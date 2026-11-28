@@ -1,0 +1,45 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_derivative_lagrange/rocq/report/evidence/development/028/FiveQuatLagrangeProof/Pending.v", line 367, characters 58-78:
+Error:
+In environment
+e : env
+m : mem
+kb : block
+kval : float32
+cb : block
+KLOOK : e ! QS._K_LAGRANGE = Some (kb, tfloat)
+KLOAD : Mem.load Mfloat32 m kb 0 = Some (Vsingle kval)
+CLOOK : e ! QS._c = Some (cb, tfloat)
+fd : fundef
+args : list val
+Q : val -> mem -> Prop
+f : function
+k : cont
+res : float32
+CALL :
+  forall base : cont,
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total QE.ge Q (Callstate fd args base m)
+END :
+  forall (mf : mem) (x : float32),
+  Frame m mf ->
+  exists ms : mem,
+    Mem.store Mfloat32 mf cb 0 (Vsingle x) = Some ms /\
+    total QE.ge Q (State f Sskip k e ms)
+C : expr -> expr
+a0 : expr
+INV : Assignment (C a0)
+IH :
+  forall y : expr,
+  ltof expr atomic_rank y (C a0) ->
+  Assignment y -> total QE.ge Q (ExprState f y (Kdo k) e m)
+ES : Csem.estep QE.ge (ExprState f (C a0) (Kdo k) e m) E0 Stuckstate
+K : kind
+H6 : context K RV C
+H7 : ~ imm_safe QE.ge e K a0 m
+Unable to unify
+ "forall (k0 : kind) (C0 : expr -> expr) (e' : expr),
+  context k0 RV C0 -> ?a = C0 e' -> imm_safe QE.ge e k0 e' m"
+with "imm_safe QE.ge e K a0 m".
+

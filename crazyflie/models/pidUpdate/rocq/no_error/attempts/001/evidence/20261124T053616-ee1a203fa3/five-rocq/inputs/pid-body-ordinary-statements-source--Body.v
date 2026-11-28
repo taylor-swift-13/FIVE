@@ -1,0 +1,253 @@
+From Stdlib Require Import List ZArith Lia Reals Lra.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Memdata Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy Smallstep.
+From PprzTrigRelationSupport Require Import Total PureEval.
+From PprzTrigInitSupport Require Import Control SideEffects.
+From FiveGuidanceAllOrder Require Import PureDenotation AtomicDenotation.
+From FiveStabEulerSupport Require Import CallPrefix.
+From FivePIDSupport Require Import Contract Bits BitsCalls BitExpressions Selectors CallMemory Constrain FloatClass Roundoff Memory Locals Atomic CallAssign.
+From FiveCrazyfliePID Require Import Source Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition field_read(j:nat):expr:=Evalof(pid_field j)tfloat.
+Definition local_float(id:ident):expr:=Evalof(Evar id tfloat)tfloat.
+Definition enable_read:expr:=Evalof(Efield pid_object Source._enableDFilter tbool)tbool.
+Lemma float_deref_at:forall m b p v,
+ Mem.load Mfloat32 m b(Ptrofs.unsigned p)=Some(Vsingle v)->Ptrofs.unsigned p+4<=Ptrofs.modulus->
+ Cexec.do_deref_loc Execution.ge PureDenotation.quiet_world tfloat m b p Full=Some(PureDenotation.quiet_world,E0,Vsingle v).
+Proof.
+ intros;cbv[Cexec.do_deref_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.loadv].
+ rewrite zle_true by exact H0;rewrite H;reflexivity.
+Qed.
+Lemma bool_deref_at:forall m b p v,
+ Mem.load Mbool m b(Ptrofs.unsigned p)=Some(Vint v)->Ptrofs.unsigned p+1<=Ptrofs.modulus->
+ Cexec.do_deref_loc Execution.ge PureDenotation.quiet_world tbool m b p Full=Some(PureDenotation.quiet_world,E0,Vint v).
+Proof.
+ intros;cbv[Cexec.do_deref_loc tbool noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.loadv].
+ rewrite zle_true by exact H0;rewrite H;reflexivity.
+Qed.
+Lemma pid_field_end:forall m b p s j,PidMemory m b p s->(j<23)%nat->
+ Ptrofs.unsigned(Ptrofs.add p(Ptrofs.repr(float_offset j)))+4<=Ptrofs.modulus.
+Proof.
+ intros m b p s j MEM J;rewrite(pid_field_pointer _ _ _ _ j MEM J).
+ destruct(pid_offset _ _ _ _ MEM)as[LO HI];unfold float_offset;change Ptrofs.modulus with 18446744073709551616;change Ptrofs.max_unsigned with 18446744073709551615 in HI;lia.
+Qed.
+Lemma field_read_value:forall e m bp b p s j,
+ e!Source._pid=Some(bp,pid_pointer_type)->Mem.load Mptr m bp 0=Some(Vptr b p)->PidMemory m b p s->(j<16)%nat->
+ PureDenotation.pure_rval Execution.ge e m(field_read j)=Some(Vsingle(s j)).
+Proof.
+ intros e m bp b p s j LOOK LOAD MEM J;unfold field_read;eapply pure_read.
+ - reflexivity.
+ - eapply pid_field_lvalue;eauto.
+ - apply float_deref_at;[rewrite(pid_field_pointer m b p s j MEM ltac:(lia));exact(pid_load _ _ _ _ MEM j ltac:(lia))|eapply pid_field_end;eauto;lia].
+Qed.
+Lemma local_float_value:forall e m id bb v,e!id=Some(bb,tfloat)->Mem.load Mfloat32 m bb 0=Some(Vsingle v)->
+ PureDenotation.pure_rval Execution.ge e m(local_float id)=Some(Vsingle v).
+Proof. intros;unfold local_float;eapply pure_read;[reflexivity|eapply pure_var;exact H|apply float_deref_at;[rewrite Ptrofs.unsigned_zero;exact H0|rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia]]. Qed.
+Lemma local_yaw_value:forall e m byaw,
+ e!Source._isYawAngle=Some(byaw,tbool)->Mem.load Mbool m byaw 0=Some(Vint Int.zero)->
+ PureDenotation.pure_rval Execution.ge e m(Evalof(Evar Source._isYawAngle tbool)tbool)=Some(Vint Int.zero).
+Proof. intros;eapply pure_read;[reflexivity|eapply pure_var;exact H|apply bool_deref_at;[rewrite Ptrofs.unsigned_zero;exact H0|rewrite Ptrofs.unsigned_zero;change(1<=18446744073709551616);lia]]. Qed.
+Lemma pid_any_pointer:forall m b p s off,PidMemory m b p s->0<=off<=92->
+ Ptrofs.unsigned(Ptrofs.add p(Ptrofs.repr off))=base p+off.
+Proof.
+ intros m b p s off MEM RANGE;destruct(pid_offset _ _ _ _ MEM)as[LO HI].
+ rewrite Ptrofs.add_unsigned,(Ptrofs.unsigned_repr off ltac:(change(0<=off<=18446744073709551615);lia));apply Ptrofs.unsigned_repr;unfold base in *;lia.
+Qed.
+Lemma pid_enable_composite:exists co,(genv_cenv Execution.ge)!Source.__98=Some co/\field_offset Execution.ge Source._enableDFilter(co_members co)=OK(92,Full).
+Proof. eexists;split;vm_compute;reflexivity. Qed.
+Lemma enable_read_value:forall e m bp b p s,
+ e!Source._pid=Some(bp,pid_pointer_type)->Mem.load Mptr m bp 0=Some(Vptr b p)->PidMemory m b p s->
+ PureDenotation.pure_rval Execution.ge e m enable_read=Some(Vint Int.zero).
+Proof.
+ intros;destruct pid_enable_composite as[co[CO OFF]];unfold enable_read;eapply pure_read;[reflexivity| |].
+ - eapply pure_field;[eapply pid_object_value;eauto|reflexivity|exact CO|exact OFF].
+ - apply bool_deref_at.
+   + rewrite(pid_any_pointer _ _ _ _ 92 H1 ltac:(lia));exact(pid_enable _ _ _ _ H1).
+   + rewrite(pid_any_pointer _ _ _ _ 92 H1 ltac:(lia));destruct(pid_offset _ _ _ _ H1)as[LO HI];change Ptrofs.modulus with 18446744073709551616;change Ptrofs.max_unsigned with 18446744073709551615 in HI;lia.
+Qed.
+Lemma pure_float_binop:forall e m op a c x y z,
+ typeof a=tfloat->typeof c=tfloat->PureDenotation.pure_rval Execution.ge e m a=Some(Vsingle x)->PureDenotation.pure_rval Execution.ge e m c=Some(Vsingle y)->
+ sem_binary_operation Execution.ge op(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle z)->
+ PureDenotation.pure_rval Execution.ge e m(Ebinop op a c tfloat)=Some(Vsingle z).
+Proof. intros;change(match PureDenotation.pure_rval Execution.ge e m a,PureDenotation.pure_rval Execution.ge e m c with Some v,Some w=>sem_binary_operation Execution.ge op v(typeof a)w(typeof c)m|_,_=>None end=Some(Vsingle z));rewrite H,H0,H1,H2;exact H3. Qed.
+Lemma pure_float_neg:forall e m a x,
+ typeof a=tfloat->PureDenotation.pure_rval Execution.ge e m a=Some(Vsingle x)->
+ PureDenotation.pure_rval Execution.ge e m(Eunop Oneg a tfloat)=Some(Vsingle(Float32.neg x)).
+Proof. intros;change(match PureDenotation.pure_rval Execution.ge e m a with Some v=>sem_unary_operation Oneg v(typeof a)m|_=>None end=Some(Vsingle(Float32.neg x)));rewrite H,H0;reflexivity. Qed.
+Lemma float_add:forall x y m,sem_binary_operation Execution.ge Oadd(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle(Float32.add x y)). Proof. reflexivity. Qed.
+Lemma float_sub:forall x y m,sem_binary_operation Execution.ge Osub(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle(Float32.sub x y)). Proof. reflexivity. Qed.
+Lemma float_mul:forall x y m,sem_binary_operation Execution.ge Omul(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle(Float32.mul x y)). Proof. reflexivity. Qed.
+Lemma float_div:forall x y m,sem_binary_operation Execution.ge Odiv(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle(Float32.div x y)). Proof. reflexivity. Qed.
+Lemma float_store_exec:forall m b p v mf,
+ Mem.store Mfloat32 m b(Ptrofs.unsigned p)(Vsingle v)=Some mf->Ptrofs.unsigned p+4<=Ptrofs.modulus->
+ Cexec.do_assign_loc Execution.ge PureDenotation.quiet_world tfloat m b p Full(Vsingle v)=Some(PureDenotation.quiet_world,E0,mf,Vsingle v).
+Proof.
+ intros;cbv[Cexec.do_assign_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite zle_true by exact H0;rewrite H;reflexivity.
+Qed.
+
+Lemma assign_float_eval:forall e m lhs rhs b p v mf,
+ typeof lhs=tfloat->typeof rhs=tfloat->PureDenotation.pure_lval Execution.ge e m lhs=Some(b,p,Full)->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle v)->
+ Mem.store Mfloat32 m b(Ptrofs.unsigned p)(Vsingle v)=Some mf->Ptrofs.unsigned p+4<=Ptrofs.modulus->
+ atomic_eval Execution.ge e m(Eassign lhs rhs tfloat)=Some(Vsingle v,mf).
+Proof.
+ intros e m lhs rhs b p v mf TL TR LV RV STORE BOUND.
+ unfold atomic_eval;rewrite TL,dec_eq_true,LV,RV;unfold commit;rewrite TR,same_float_cast,(float_store_exec _ _ _ _ _ STORE BOUND);reflexivity.
+Qed.
+Lemma assignop_float_eval:forall e m op lhs rhs b p x y z mf,
+ typeof lhs=tfloat->typeof rhs=tfloat->PureDenotation.pure_lval Execution.ge e m lhs=Some(b,p,Full)->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle y)->
+ Mem.load Mfloat32 m b(Ptrofs.unsigned p)=Some(Vsingle x)->sem_binary_operation Execution.ge op(Vsingle x)tfloat(Vsingle y)tfloat m=Some(Vsingle z)->
+ Mem.store Mfloat32 m b(Ptrofs.unsigned p)(Vsingle z)=Some mf->Ptrofs.unsigned p+4<=Ptrofs.modulus->
+ atomic_eval Execution.ge e m(Eassignop op lhs rhs tfloat tfloat)=Some(Vsingle z,mf).
+Proof.
+ intros e m op lhs rhs b p x y z mf TL TR LV RV LOAD OP STORE BOUND.
+ unfold atomic_eval;rewrite TL,dec_eq_true,LV,RV,(float_deref_at _ _ _ _ LOAD BOUND),TR,OP;unfold commit;rewrite same_float_cast,(float_store_exec _ _ _ _ _ STORE BOUND);reflexivity.
+Qed.
+Print Assumptions field_read_value.
+Print Assumptions assignop_float_eval.
+
+Definition MaybeLoad(m:mem)(b:block)(v:option float32):Prop:=match v with None=>True|Some f=>Mem.load Mfloat32 m b 0=Some(Vsingle f)end.
+Record Live(original:mem)(e:env)(m:mem)(bp bm byaw bo bd b:block)(p:ptrofs)(y:float32)(s:Snapshot)(out d:option float32):Prop:={
+ live_locals:LocalContext original e m bp bm byaw bo bd b p y;
+ live_object:PidMemory m b p s;
+ live_frame:Frame original m b p dirty;
+ live_valid:forall bb,Mem.valid_block original bb->Mem.valid_block m bb;
+ live_origin:Mem.valid_block original b;
+ live_output:MaybeLoad m bo out;live_delta:MaybeLoad m bd d
+}.
+Lemma live_after_old:forall original e m mf bp bm byaw bo bd b p y s out d,
+ Live original e m bp bm byaw bo bd b p y s out d->OldFrame m mf->Live original e mf bp bm byaw bo bd b p y s out d.
+Proof.
+ intros original e m mf bp bm byaw bo bd b p y s out d C F;destruct C as[LOC MEM FRAME VALID ORIGIN O D];constructor.
+ - eapply locals_after_old;eauto.
+ - eapply pid_after_old;eauto.
+ - eapply frame_after_old;eauto.
+ - intros bb VB;eapply old_valid;eauto.
+ - exact ORIGIN.
+ - destruct out;cbn[MaybeLoad]in *;auto;rewrite(old_load _ _ F Mfloat32 bo 0(from_load_valid _ _ _ _ _ O));exact O.
+ - destruct d;cbn[MaybeLoad]in *;auto;rewrite(old_load _ _ F Mfloat32 bd 0(from_load_valid _ _ _ _ _ D));exact D.
+Qed.
+Theorem live_object_store:forall original e m bp bm byaw bo bd b p y s out d j v,
+ Live original e m bp bm byaw bo bd b p y s out d->(j<23)%nat->In(float_offset j)dirty->
+ exists mf,Mem.store Mfloat32 m b(base p+float_offset j)(Vsingle v)=Some mf/\Live original e mf bp bm byaw bo bd b p y(put s j v)out d.
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d j v C J DIRTY.
+ destruct C as[LOC MEM FRAME VALID ORIGIN O D].
+ destruct(pid_store _ _ _ _ j v J MEM)as[mf[ST NEW]].
+ destruct(fresh_object_distinct _ _ _ _ _ _ _ _ _ _ _ _ LOC ORIGIN)as[NP[NM[NY[NO ND]]]].
+ exists mf;split;[exact ST|constructor].
+ - eapply locals_after_store;eauto.
+ - exact NEW.
+ - eapply frame_store;eauto.
+ - intros bb VB;eapply Mem.store_valid_block_1;[exact ST|apply VALID;exact VB].
+ - exact ORIGIN.
+ - destruct out;cbn[MaybeLoad]in *;auto;erewrite Mem.load_store_other by(exact ST||(left;congruence));exact O.
+ - destruct d;cbn[MaybeLoad]in *;auto;erewrite Mem.load_store_other by(exact ST||(left;congruence));exact D.
+Qed.
+Inductive LocalTarget:=OutputTarget|DeltaTarget.
+Definition target_block(k:LocalTarget)(bo bd:block):block:=match k with OutputTarget=>bo|DeltaTarget=>bd end.
+Definition target_id(k:LocalTarget):ident:=match k with OutputTarget=>Source._output|DeltaTarget=>Source._delta end.
+Definition write_output(k:LocalTarget)(v:float32)(out:option float32):option float32:=match k with OutputTarget=>Some v|DeltaTarget=>out end.
+Definition write_delta(k:LocalTarget)(v:float32)(d:option float32):option float32:=match k with OutputTarget=>d|DeltaTarget=>Some v end.
+Lemma local_target_separated:forall original e m bp bm byaw bo bd b p y k,
+ LocalContext original e m bp bm byaw bo bd b p y->
+ target_block k bo bd<>bp/\target_block k bo bd<>bm/\target_block k bo bd<>byaw/\bo<>bd.
+Proof.
+ intros original e m bp bm byaw bo bd b p y k C;destruct C as[P M Y O D LP LM LY SEP FREE FRESH WO WD BITS CON];
+ destruct k;cbn[target_block];repeat split;eapply env_blocks_distinct;eauto;vm_compute;discriminate.
+Qed.
+Theorem live_local_store:forall original e m bp bm byaw bo bd b p y s out d k v,
+ Live original e m bp bm byaw bo bd b p y s out d->exists mf,
+ Mem.store Mfloat32 m(target_block k bo bd)0(Vsingle v)=Some mf/\
+ Live original e mf bp bm byaw bo bd b p y s(write_output k v out)(write_delta k v d).
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d k v C.
+ destruct C as[LOC MEM FRAME VALID ORIGIN O D].
+ assert(ACCESS:Mem.valid_access m Mfloat32(target_block k bo bd)0 Writable).
+ { destruct k;cbn[target_block];[exact(local_output_write _ _ _ _ _ _ _ _ _ _ _ LOC)|exact(local_delta_write _ _ _ _ _ _ _ _ _ _ _ LOC)]. }
+ destruct(Mem.valid_access_store _ _ _ _ (Vsingle v) ACCESS)as[mf ST].
+ destruct(local_target_separated _ _ _ _ _ _ _ _ _ _ _ k LOC)as[NP[NM[NY OD]]].
+ assert(FRESH:~Mem.valid_block original(target_block k bo bd)).
+ { intro VB;destruct k;cbn[target_block]in VB;eapply(local_fresh _ _ _ _ _ _ _ _ _ _ _ LOC);[exact VB| |exact VB|];[exact(local_output _ _ _ _ _ _ _ _ _ _ _ LOC)|exact(local_delta _ _ _ _ _ _ _ _ _ _ _ LOC)]. }
+ exists mf;split;[exact ST|constructor].
+ - eapply locals_after_store;eauto.
+ - eapply pid_after_other_store with(q:=target_block k bo bd);[exact MEM|intro EQ;apply FRESH;rewrite EQ;exact ORIGIN|exact ST].
+ - eapply frame_fresh_store;eauto.
+ - intros bb VB;eapply Mem.store_valid_block_1;[exact ST|apply VALID;exact VB].
+ - exact ORIGIN.
+ - destruct k;cbn[write_output target_block MaybeLoad]in *.
+   + erewrite Mem.load_store_same by exact ST;reflexivity.
+   + destruct out;cbn[MaybeLoad]in *;auto;erewrite Mem.load_store_other by(exact ST||(left;exact OD));exact O.
+ - destruct k;cbn[write_delta target_block MaybeLoad]in *.
+   + destruct d;cbn[MaybeLoad]in *;auto;erewrite Mem.load_store_other by(exact ST||(left;congruence));exact D.
+   + erewrite Mem.load_store_same by exact ST;reflexivity.
+Qed.
+Print Assumptions live_local_store.
+Print Assumptions live_object_store.
+
+Lemma local_target_lookup:forall original e m bp bm byaw bo bd b p y k,
+ LocalContext original e m bp bm byaw bo bd b p y->e!(target_id k)=Some(target_block k bo bd,tfloat).
+Proof. intros;destruct k;[exact(local_output _ _ _ _ _ _ _ _ _ _ _ H)|exact(local_delta _ _ _ _ _ _ _ _ _ _ _ H)]. Qed.
+Theorem object_assignment_total:forall original e m bp bm byaw bo bd b p y s out d j v rhs Q k,
+ Live original e m bp bm byaw bo bd b p y s out d->(j<16)%nat->In(float_offset j)dirty->
+ simple rhs=true->typeof rhs=tfloat->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle v)->
+ (forall mf,Live original e mf bp bm byaw bo bd b p y(put s j v)out d->Total.total Execution.ge Q(State Source.f_pidUpdate Sskip k e mf))->
+ Total.total Execution.ge Q(State Source.f_pidUpdate(Sdo(Eassign(pid_field j)rhs tfloat))k e m).
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d j v rhs Q k C J DIRTY SIMPLE TYPE VALUE END.
+ destruct(live_object_store original e m bp bm byaw bo bd b p y s out d j v C ltac:(lia)DIRTY)as[mf[STORE NEW]].
+ pose proof(live_locals _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as LOC;pose proof(live_object _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as MEM.
+ apply Control.do_total;eapply atomic_do_prefix_total with(v:=Vsingle v)(mf:=mf).
+ - cbn[atomic_expr];rewrite SIMPLE;reflexivity.
+ - eapply assign_float_eval;[reflexivity|exact TYPE|eapply pid_field_lvalue;eauto using local_pid,local_pid_load|exact VALUE| |eapply pid_field_end;eauto;lia].
+   rewrite(pid_field_pointer _ _ _ _ j MEM ltac:(lia));exact STORE.
+ - apply END;exact NEW.
+Qed.
+Theorem local_assignment_total:forall original e m bp bm byaw bo bd b p y s out d target v rhs Q k,
+ Live original e m bp bm byaw bo bd b p y s out d->
+ simple rhs=true->typeof rhs=tfloat->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle v)->
+ (forall mf,Live original e mf bp bm byaw bo bd b p y s(write_output target v out)(write_delta target v d)->Total.total Execution.ge Q(State Source.f_pidUpdate Sskip k e mf))->
+ Total.total Execution.ge Q(State Source.f_pidUpdate(Sdo(Eassign(Evar(target_id target)tfloat)rhs tfloat))k e m).
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d target v rhs Q k C SIMPLE TYPE VALUE END.
+ destruct(live_local_store original e m bp bm byaw bo bd b p y s out d target v C)as[mf[STORE NEW]].
+ pose proof(live_locals _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as LOC.
+ apply Control.do_total;eapply atomic_do_prefix_total with(v:=Vsingle v)(mf:=mf).
+ - cbn[atomic_expr];rewrite SIMPLE;reflexivity.
+ - eapply assign_float_eval;[reflexivity|exact TYPE|eapply pure_var;eapply local_target_lookup;exact LOC|exact VALUE|rewrite Ptrofs.unsigned_zero;exact STORE|rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia].
+ - apply END;exact NEW.
+Qed.
+Theorem object_assignop_total:forall original e m bp bm byaw bo bd b p y s out d j v z rhs op Q k,
+ Live original e m bp bm byaw bo bd b p y s out d->(j<16)%nat->In(float_offset j)dirty->
+ simple rhs=true->typeof rhs=tfloat->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle v)->
+ sem_binary_operation Execution.ge op(Vsingle(s j))tfloat(Vsingle v)tfloat m=Some(Vsingle z)->
+ (forall mf,Live original e mf bp bm byaw bo bd b p y(put s j z)out d->Total.total Execution.ge Q(State Source.f_pidUpdate Sskip k e mf))->
+ Total.total Execution.ge Q(State Source.f_pidUpdate(Sdo(Eassignop op(pid_field j)rhs tfloat tfloat))k e m).
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d j v z rhs op Q k C J DIRTY SIMPLE TYPE VALUE OP END.
+ destruct(live_object_store original e m bp bm byaw bo bd b p y s out d j z C ltac:(lia)DIRTY)as[mf[STORE NEW]].
+ pose proof(live_locals _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as LOC;pose proof(live_object _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as MEM.
+ apply Control.do_total;eapply atomic_do_prefix_total with(v:=Vsingle z)(mf:=mf).
+ - cbn[atomic_expr];rewrite SIMPLE;reflexivity.
+ - eapply assignop_float_eval;[reflexivity|exact TYPE|eapply pid_field_lvalue;eauto using local_pid,local_pid_load|exact VALUE| |exact OP| |eapply pid_field_end;eauto;lia].
+   + rewrite(pid_field_pointer _ _ _ _ j MEM ltac:(lia));exact(pid_load _ _ _ _ MEM j ltac:(lia)).
+   + rewrite(pid_field_pointer _ _ _ _ j MEM ltac:(lia));exact STORE.
+ - apply END;exact NEW.
+Qed.
+Theorem local_assignop_total:forall original e m bp bm byaw bo bd b p y s out d target old v z rhs op Q k,
+ Live original e m bp bm byaw bo bd b p y s out d->Mem.load Mfloat32 m(target_block target bo bd)0=Some(Vsingle old)->
+ simple rhs=true->typeof rhs=tfloat->PureDenotation.pure_rval Execution.ge e m rhs=Some(Vsingle v)->
+ sem_binary_operation Execution.ge op(Vsingle old)tfloat(Vsingle v)tfloat m=Some(Vsingle z)->
+ (forall mf,Live original e mf bp bm byaw bo bd b p y s(write_output target z out)(write_delta target z d)->Total.total Execution.ge Q(State Source.f_pidUpdate Sskip k e mf))->
+ Total.total Execution.ge Q(State Source.f_pidUpdate(Sdo(Eassignop op(Evar(target_id target)tfloat)rhs tfloat tfloat))k e m).
+Proof.
+ intros original e m bp bm byaw bo bd b p y s out d target old v z rhs op Q k C LOAD SIMPLE TYPE VALUE OP END.
+ destruct(live_local_store original e m bp bm byaw bo bd b p y s out d target z C)as[mf[STORE NEW]].
+ pose proof(live_locals _ _ _ _ _ _ _ _ _ _ _ _ _ _ C)as LOC.
+ apply Control.do_total;eapply atomic_do_prefix_total with(v:=Vsingle z)(mf:=mf).
+ - cbn[atomic_expr];rewrite SIMPLE;reflexivity.
+ - eapply assignop_float_eval;[reflexivity|exact TYPE|eapply pure_var;eapply local_target_lookup;exact LOC|exact VALUE|rewrite Ptrofs.unsigned_zero;exact LOAD|exact OP|rewrite Ptrofs.unsigned_zero;exact STORE|rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia].
+ - apply END;exact NEW.
+Qed.
+Print Assumptions object_assignment_total.
+Print Assumptions local_assignop_total.

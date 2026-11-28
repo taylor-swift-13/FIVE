@@ -1,0 +1,45 @@
+{
+  "schema": "five-kalman-binding-limitation/1",
+  "original_c_sha256": "889924b3c373350f7ac2ca592acbd417776288db080f26ddf48ca7a94902464f",
+  "original_inverse_sha256": "681351ef58122af0983beebbb292c2d3816a57c416caaab853dfef4e48f18080",
+  "source_model_sha256": "8eeaa4bf3ee3ac15fb099f11ea1793077d715ee6d850029a0efea3069ad2eadd",
+  "backend_manifest_sha256": "8506e4b61fc5f6017c690e7e7a841060b5d5a3edfc15d4649d56afaaa71fe59e",
+  "provenance_audit": "passed; fresh preprocessing and original Csyntax AST comparison",
+  "original_VLA_frontend_command": "003-original-VLA-inverse-frontend",
+  "original_VLA_frontend_status": "rejected: array size is not a compile-time constant",
+  "inverse_dimension_at_every_reachable_call": "literal 3 at sole call site",
+  "candidate": {
+    "path": "runs/20261126T155539-7aaa54cceb/five-align/evidence/fixed3-feasibility",
+    "change": "Only VLA backing allocation declaration a[n][2*n] becomes fixed a[3][6]; n parameter and arithmetic/loop bodies retained.",
+    "compcert_export": "passed",
+    "accepted_original_binding": false,
+    "missing_formal_obligation": "For all original call states reachable with n=3, establish original C99 VLA allocation, typed accesses, lifetime and frame observations correspond to the fixed CompCert model, including arbitrary binary32 inputs and all executions. Original VLA Csyntax is unavailable, so current artifacts cannot state an original-CompCert-body simulation theorem. CBMC equality or native testing would not be an independent Rocq proof of that missing semantics."
+  },
+  "full_call_coverage": "gap",
+  "no_error": "pending",
+  "termination": "pending",
+  "all_original_CBMC_IDs": "551 pending independent Rocq rechecks; preserve original concrete scope",
+  "external_interfaces": [
+    {
+      "symbol": "float_mat_invert",
+      "kind": "EF_external",
+      "signature": "void(float **, float **, int)",
+      "original_native_cbmc": "prepare/source/matrix_inverse.c; unchanged VLA body",
+      "compcert_actual": "external declaration only",
+      "coverage": "gap: missing original C99 VLA semantics / specialization correspondence"
+    },
+    {
+      "symbol": "fabsf",
+      "kind": "EF_external",
+      "signature": "binary32(binary32)",
+      "original_native_cbmc": "C math library / CBMC math support; no source rewrite",
+      "compcert_actual": "EF_external fabsf; not EF_builtin __builtin_fabsf",
+      "coverage": "gap: no case-bound actual pure binary32 fabsf external semantics/adapter proof, including NaN/signed zero, trace and memory frame"
+    }
+  ],
+  "issue_count": {
+    "discovered": 2,
+    "resolved": 0,
+    "unresolved": 2
+  }
+}

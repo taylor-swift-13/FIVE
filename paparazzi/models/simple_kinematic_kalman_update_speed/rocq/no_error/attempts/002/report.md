@@ -1,0 +1,15 @@
+# Attempt 002 — no_error
+
+Whole-entry no-error is pending. The new kernel-checked results construct a valid initialized caller memory and characterize exactly the external-call progress needed by original Csem. The conditional reachable-unimplemented-call lemma is not an actual program counterexample: neither an absent semantic call nor the required source prefix is asserted for the original library environment.
+
+Method: original CompCert 3.17 Csem, x86-64 Linux standard ABI, little endian, binary32 nearest ties to even. The unrestricted generated Source.v and Execution.v and frozen questions are unchanged; original source/model/request hashes are in inputs.json. No relation is selected and existing relation artifacts are untouched.
+
+Caller condition (no-error/termination): two distinct source objects, a writable initialized 608-byte Kalman object and readable initialized 12-byte FloatVect3, nonwrapping offsets, all 256 uint8 values, arbitrary binary32 fields including NaN/Inf. The constructive witness uses allocated objects containing zero binary32 values; the proof domain remains the frozen arbitrary domain.
+
+Checked supporting theorems: fill_singles, caller_precondition_is_inhabited, external_call_error_iff, reachable_unimplemented_external_refutes_safety. They were rebuilt from retained source snapshots and independently checked by `058-attempt-002-independent-kernel` in [the measured run](../../../../../../../runs/20261126T175409-d68f63a284/five-verify/run.json). [Support evidence](evidence/support-kernel.json) binds the theorem modules, current inputs, exact compiled snapshots and successful kernel command. Print Assumptions output is retained in the run's successful Proof compile stdout. Inherited CompCert/Flocq classical-real and functional-extensionality assumptions remain; Csem lemmas also inherit external_functions_sem and inline_assembly_sem interfaces. No new Axiom or admitted theorem is introduced. The aborted top-level goal is explicitly unproved.
+
+The original inverse has a C99 VLA absent from this Csyntax TU, and fabsf is an actual EF_external. A literal-3 backing-array export exists only as a feasibility artifact; no checked complete-execution/trace/byte/frame correspondence to the unchanged VLA body exists. These gaps prevent original-call safety and all-ID recheck claims. They are not used to infer divergence or a source error.
+
+Actual model: GPT-6.1 Sol, requested and observed effort ultra, with [runtime receipt](../../../../../../../runs/20261126T175409-d68f63a284/five-verify/evidence/runtime.json). Shared authoring/verification costs, all failed compilations, path/setup repair and successful kernel commands are retained in the live phase run. Per-attempt model tokens and authoring wall time were not independently bounded and are null; command CPU/RSS subsets are recorded in costs.json without being added to phase totals. Pre-telemetry setup reads and denied WSL access are disclosed by the e2e scope and not backdated.
+
+Reproduce with `python3 paparazzi/models/simple_kinematic_kalman_update_speed/rocq/no_error/attempts/002/check.py --run RUN_DIR` under the pinned FIVE Rocq environment.

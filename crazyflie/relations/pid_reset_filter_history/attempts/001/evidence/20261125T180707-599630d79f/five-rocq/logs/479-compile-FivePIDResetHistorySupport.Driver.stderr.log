@@ -1,0 +1,77 @@
+File "/home/yangfp/five/crazyflie/relations/pid_reset_filter_history/attempts/001/evidence/20261125T180707-599630d79f/five-rocq/evidence/development/FivePIDResetHistorySupport/Driver.v", line 52, characters 98-101:
+Error:
+In environment
+m : mem
+q : Layout
+H : Admissible m q
+C1 : CopyPre m (before_a q) 0 (pid_a q) 0 112
+m1 : mem
+BA : Copied PE.ge m (before_a q) 0 (pid_a q) 0 112 m1
+H1 : Admissible m1 q
+C2 : CopyPre m1 (before_b q) 0 (pid_b q) 0 112
+m2 : mem
+BB : Copied PE.ge m1 (before_b q) 0 (pid_b q) 0 112 m2
+H2 : Admissible m2 q
+m3 : mem
+RA : Contract.Returns (pid_a q) p8 Float32.zero m2 Vundef m3
+PA : Contract.Post m2 (pid_a q) p8 Float32.zero Vundef m3
+WA : Contract.SourceWrites m2 (pid_a q) p8 Float32.zero m3
+H3 : Admissible m3 q
+m4 : mem
+RB : Contract.Returns (pid_b q) p8 Float32.zero m3 Vundef m4
+PB : Contract.Post m3 (pid_b q) p8 Float32.zero Vundef m4
+WB : Contract.SourceWrites m3 (pid_b q) p8 Float32.zero m4
+H4 : Admissible m4 q
+C5 : CopyPre m4 (hist_a q) 0 (pid_a q) 92 8
+m5 : mem
+HA : Copied PE.ge m4 (hist_a q) 0 (pid_a q) 92 8 m5
+H5 : Admissible m5 q
+C6 : CopyPre m5 (hist_b q) 0 (pid_b q) 92 8
+m6 : mem
+HB : Copied PE.ge m5 (hist_b q) 0 (pid_b q) 92 8 m6
+H6 : Admissible m6 q
+A6 : F.PidMemory m6 (pid_a q) p8 (initial false)
+B6 : F.PidMemory m6 (pid_b q) p8 (initial true)
+m7 : mem
+UA :
+  FivePIDSupport.Contract.Returns
+    [Vptr (pid_a q) p8; Vsingle Float32.zero; Vint Int.zero] m6
+    (Vsingle Float32.zero) m7
+RESTA :
+  Contract.PidMemory m7 (pid_a q) p8
+    (Contract.filtered_updated (initial false) Float32.zero) /\
+  Contract.Frame m6 m7 (pid_a q) p8 Contract.dirty /\
+  (forall bb : block, Mem.valid_block m6 bb -> Mem.valid_block m7 bb)
+VA : Vsingle Float32.zero = Vsingle Float32.zero
+A7 : F.PidMemory m7 (pid_a q) p8 (after false)
+E7 : Effect m6 m7 (PidZone (pid_a q))
+R7 : Ranges m7 q
+m8 : mem
+SA : Mem.store Mfloat32 m7 (ret_a q) 0 (Vsingle Float32.zero) = Some m8
+E8 : Effect m7 m8 (Region (ret_a q) 0 4)
+R8 : Ranges m8 q
+B7 : F.PidMemory m7 (pid_b q) p8 (initial true)
+B8 : F.PidMemory m8 (pid_b q) p8 (initial true)
+m9 : mem
+UB :
+  FivePIDSupport.Contract.Returns
+    [Vptr (pid_b q) p8; Vsingle Float32.zero; Vint Int.zero] m8
+    (Vsingle expected) m9
+RESTB :
+  Contract.PidMemory m9 (pid_b q) p8
+    (Contract.filtered_updated (initial true) Float32.zero) /\
+  Contract.Frame m8 m9 (pid_b q) p8 Contract.dirty /\
+  (forall bb : block, Mem.valid_block m8 bb -> Mem.valid_block m9 bb)
+VB : Vsingle expected = Vsingle expected
+B9 : F.PidMemory m9 (pid_b q) p8 (after true)
+E9 : Effect m8 m9 (PidZone (pid_b q))
+R9 : Ranges m9 q
+m10 : mem
+SB : Mem.store Mfloat32 m9 (ret_b q) 0 (Vsingle expected) = Some m10
+E10 : Effect m9 m10 (Region (ret_b q) 0 4)
+R10 : Ranges m10 q
+C11 : CopyPre m10 (word_a q) 0 (ret_a q) 0 4
+The term "C11" has type "CopyPre m10 (word_a q) 0 (ret_a q) 0 4"
+while it is expected to have type
+ "Copy.CopyPre m (before_a q) 0 (pid_a q) 0 112".
+

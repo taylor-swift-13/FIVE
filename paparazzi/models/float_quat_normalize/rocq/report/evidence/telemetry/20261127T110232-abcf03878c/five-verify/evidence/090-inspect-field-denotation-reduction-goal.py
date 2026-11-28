@@ -1,0 +1,5 @@
+
+from pathlib import Path
+p=Path('/home/yangfp/five/paparazzi/models/float_quat_normalize/rocq/support/QuatMemory.v')
+s=p.read_text().replace(' rewrite LOOK;repeat rewrite dec_eq_true;rewrite DP,D.',' match goal with |- ?G=>idtac G end.\n rewrite LOOK;repeat rewrite dec_eq_true;rewrite DP,D.')
+p.write_text(s)

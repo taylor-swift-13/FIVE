@@ -1,0 +1,547 @@
+
+FILE crazyflie/models/pidUpdate/rocq/support/Contract.v
+From Stdlib Require Import List ZArith Reals.
+From compcert Require Import Integers Floats AST Values Memory Memdata Csem Smallstep.
+From Flocq Require Import IEEE754.Binary.
+From FiveCrazyfliePID Require Import Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition real32(f:float32):R:=B2R 24 128 f.
+Definition finite32(f:float32):Prop:=is_finite 24 128 f=true.
+Definition h:float32:=Float32.of_bits(Int.repr 1006632960).
+Definition li:float32:=Float32.of_bits(Int.repr 1115684864).
+Definition lu:float32:=Float32.of_bits(Int.repr 1132462080).
+Definition Snapshot:=nat->float32.
+Definition base(p:ptrofs):Z:=Ptrofs.unsigned p.
+Definition float_offset(j:nat):Z:=4*Z.of_nat j.
+Record PidMemory(m:mem)(b:block)(p:ptrofs)(s:Snapshot):Prop:={
+ pid_offset:0<=base p /\ base p+96<=Ptrofs.max_unsigned;
+ pid_load:forall j,(j<23)%nat->Mem.load Mfloat32 m b(base p+float_offset j)=Some(Vsingle(s j));
+ pid_write:forall j,(j<23)%nat->Mem.valid_access m Mfloat32 b(base p+float_offset j) Writable;
+ pid_enable:Mem.load Mbool m b(base p+92)=Some(Vint Int.zero);
+ pid_enable_write:Mem.valid_access m Mbool b(base p+92) Writable
+}.
+Definition Bounded(x:float32)(limit:R):Prop:=finite32 x /\ (Rabs(real32 x)<=limit)%R.
+Definition Domain(s:Snapshot)(measured:float32):Prop:=
+ Bounded(s 0%nat)16 /\ Bounded(s 2%nat)16 /\ Bounded(s 3%nat)64 /\
+ (forall j,In j[5%nat;6%nat;7%nat;8%nat]->Bounded(s j)16) /\
+ s 13%nat=li /\ s 14%nat=lu /\ s 15%nat=h /\
+ (forall j,(j<23)%nat->finite32(s j)) /\Bounded measured 16.
+Definition Precondition(args:list val)(m:mem):Prop:=
+ exists b p s measured,args=[Vptr b p;Vsingle measured;Vint Int.zero] /\
+ PidMemory m b p s /\Domain s measured.
+Definition dirty:list Z:=[4;8;12;16;36;40;44;48].
+Definition footprint(offsets:list Z)(z:Z):Prop:=exists off,In off offsets /\off<=z<off+4.
+Definition Frame(m mf:mem)(b:block)(p:ptrofs)(offsets:list Z):Prop:=
+ forall bb z,Mem.valid_block m bb ->(bb<>b \/~footprint offsets(z-base p))->
+ Mem.loadbytes mf bb z 1=Mem.loadbytes m bb z 1.
+Definition Returns(args:list val)(m:mem)(v:val)(mf:mem):Prop:=
+ exists t,star Csem.step Execution.ge(Execution.entry args m)t(Returnstate v Kstop mf).
+Definition clip32(L x:float32):float32:=
+ if Float32.cmp Clt x(Float32.neg L)then Float32.neg L else
+ if Float32.cmp Cgt x L then L else x.
+Definition error(s:Snapshot)(y:float32):float32:=Float32.sub(s 0%nat)y.
+Definition derivative(s:Snapshot)(y:float32):float32:=Float32.div(Float32.neg(Float32.sub y(s 2%nat)))(s 15%nat).
+Definition integral(s:Snapshot)(y:float32):float32:=
+ clip32(s 13%nat)(Float32.add(s 3%nat)(Float32.mul(error s y)(s 15%nat))).
+Definition outP(s:Snapshot)(y:float32):float32:=Float32.mul(s 5%nat)(error s y).
+Definition outD(s:Snapshot)(y:float32):float32:=Float32.mul(s 7%nat)(derivative s y).
+Definition outI(s:Snapshot)(y:float32):float32:=Float32.mul(s 6%nat)(integral s y).
+Definition outFF(s:Snapshot):float32:=Float32.mul(s 8%nat)(s 0%nat).
+Definition output(s:Snapshot)(y:float32):float32:=
+ clip32(s 14%nat)(Float32.add(Float32.add(Float32.add(Float32.add Float32.zero(outP s y))(outD s y))(outI s y))(outFF s)).
+Definition updated(s:Snapshot)(y:float32)(j:nat):float32:=
+ match j with 1%nat=>error s y|2%nat=>y|3%nat=>integral s y|4%nat=>derivative s y|
+ 9%nat=>outP s y|10%nat=>outI s y|11%nat=>outD s y|12%nat=>outFF s|_=>s j end.
+Definition CallSummary:Prop:=forall b p s y m,
+ PidMemory m b p s->Domain s y->exists mf,
+ Returns[Vptr b p;Vsingle y;Vint Int.zero]m(Vsingle(output s y))mf /\
+ PidMemory mf b p(updated s y) /\Frame m mf b p dirty.
+
+Definition EveryCallSummary:Prop:=forall b p s y m,
+ PidMemory m b p s->Domain s y->forall v mf,
+ Returns[Vptr b p;Vsingle y;Vint Int.zero]m v mf->
+ v=Vsingle(output s y) /\PidMemory mf b p(updated s y) /\Frame m mf b p dirty.
+
+
+FILE crazyflie/models/pidUpdate/rocq/support/Bits.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Memdata Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Smallstep.
+From FiveGuidanceAllOrder Require Import PureDenotation AtomicDenotation CallfreeExecution.
+From FiveLowpassSupport Require Import Expressions Straightline.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From FiveGuidanceEntry Require Import StackCleanup FunctionAllocation.
+From FiveCrazyfliePID Require Import Source Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition ut:=Tunion Source.__111 noattr.
+Definition uf:=Source.___f.
+Definition ui:=Source.___i.
+Definition uu:=Source.___u.
+Definition uexpr:=Evalof(Evar uu ut)ut.
+Definition member(id:ident)(ty:type):expr:=Efield uexpr id ty.
+Lemma union_size:sizeof Execution.ge ut=4.
+Proof. vm_compute;reflexivity. Qed.
+Lemma union_member_lval:forall e m b id ty,
+ e!uu=Some(b,ut)->(id=uf \/id=ui)->
+ pure_lval Execution.ge e m(member id ty)=Some(b,Ptrofs.zero,Full).
+Proof.
+ intros e m b id ty LOOK IDS;destruct IDS as[EQ|EQ];subst id;
+ cbn[member uexpr pure_lval pure_rval];rewrite LOOK,dec_eq_true;
+ cbv[Cexec.do_deref_loc ut access_mode];vm_compute;reflexivity.
+Qed.
+Lemma bits_from_store:forall m b ofs x mf,
+ Mem.store Mfloat32 m b ofs(Vsingle x)=Some mf->
+ Mem.load Mint32 mf b ofs=Some(Vint(Float32.to_bits x)).
+Proof.
+ intros m b ofs x mf ST.
+ destruct(Mem.load_store_similar Mfloat32 m b ofs(Vsingle x)mf ST Mint32 eq_refl ltac:(simpl;lia))as[v[LD VAL]].
+ change(v=Vint(Float32.to_bits x))in VAL;subst v;exact LD.
+Qed.
+Lemma union_int_rval:forall e m b bits,
+ e!uu=Some(b,ut)->Mem.load Mint32 m b 0=Some(Vint bits)->
+ pure_rval Execution.ge e m(Evalof(member ui tuint)tuint)=Some(Vint bits).
+Proof.
+ intros e m b bits LOOK LD.
+ change(match pure_lval Execution.ge e m(member ui tuint)with
+ |Some(bx,ofs,bf)=>match Cexec.do_deref_loc Execution.ge quiet_world tuint m bx ofs bf with
+ |Some(_,_,v)=>Some v|None=>None end|None=>None end=Some(Vint bits)).
+ rewrite(union_member_lval e m b ui tuint LOOK(or_intror eq_refl)).
+ cbv[Cexec.do_deref_loc tuint noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.loadv].
+ rewrite Ptrofs.unsigned_zero,zle_true by(change(4<=18446744073709551616);lia).
+ rewrite LD;reflexivity.
+Qed.
+Lemma body_evaluates:forall e m bf bu x,
+ e!uf=Some(bf,tfloat)->e!uu=Some(bu,ut)->
+ Mem.load Mfloat32 m bf 0=Some(Vsingle x)->
+ Mem.valid_access m Mfloat32 bu 0 Writable->
+ exists mb,stmt_eval Execution.ge e tuint(fn_body Source.f___FLOAT_BITS)m=
+ Some(Nreturn(Vint(Float32.to_bits x)),mb) /\
+ Mem.store Mfloat32 m bu 0(Vsingle x)=Some mb.
+Proof.
+ intros e m bf bu x F U LD VA.
+ destruct(Mem.valid_access_store _ _ _ _ (Vsingle x)VA)as[mb ST].
+ assert(L:pure_lval Execution.ge e m(member uf tfloat)=Some(bu,Ptrofs.zero,Full)).
+ { apply union_member_lval;[exact U|left;reflexivity]. }
+ assert(R:pure_rval Execution.ge e m(Evalof(Evar uf tfloat)tfloat)=Some(Vsingle x)).
+ { apply float_variable with(bx:=bf);assumption. }
+ assert(A:atomic_eval Execution.ge e m(Eassign(member uf tfloat)(Evalof(Evar uf tfloat)tfloat)tfloat)=Some(Vsingle x,mb)).
+ { apply assign_float with(b:=bu)(p:=Ptrofs.zero);try reflexivity;try assumption.
+   - rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia.
+ }
+ assert(B:pure_rval Execution.ge e mb(Evalof(member ui tuint)tuint)=Some(Vint(Float32.to_bits x))).
+ { apply union_int_rval with(b:=bu);[exact U|apply bits_from_store with(m:=m);exact ST]. }
+ exists mb;split;[|exact ST].
+ cbn[fn_body Source.f___FLOAT_BITS stmt_eval].
+ fold ut uf ui uu uexpr.
+ fold(member uf tfloat).
+ fold(member ui tuint).
+ rewrite A,B;reflexivity.
+Qed.
+Print Assumptions bits_from_store.
+Print Assumptions body_evaluates.
+
+Definition vars:list(ident*type):=[(uf,tfloat);(uu,ut)].
+Lemma vars_nodup:NoDup(map fst vars).
+Proof. unfold vars;cbn[map fst];constructor.
+ - simpl;intros[EQ|BAD];[vm_compute in EQ;discriminate|contradiction].
+ - constructor;[simpl;tauto|constructor].
+Qed.
+Lemma empty_valid:env_valid Mem.empty empty_env.
+Proof. intros id b ty E;rewrite PTree.gempty in E;discriminate. Qed.
+Lemma access32:forall m b,Mem.range_perm m b 0 4 Cur Freeable->
+ Mem.valid_access m Mfloat32 b 0 Writable.
+Proof.
+ intros m b PERM;split;[|apply Z.divide_0_r].
+ intros z RANGE;eapply Mem.perm_implies;[apply PERM;exact RANGE|constructor].
+Qed.
+Record OldFrame(m mf:mem):Prop:={
+ old_load:forall ch b ofs,Mem.valid_block m b->Mem.load ch mf b ofs=Mem.load ch m b ofs;
+ old_bytes:forall b ofs n,Mem.valid_block m b->Mem.loadbytes mf b ofs n=Mem.loadbytes m b ofs n;
+ old_access:forall ch b ofs p,Mem.valid_access m ch b ofs p->Mem.valid_access mf ch b ofs p;
+ old_valid:forall b,Mem.valid_block m b->Mem.valid_block mf b
+}.
+Lemma free_list_valid:forall regions m mf,Mem.free_list m regions=Some mf->
+ forall b,Mem.valid_block m b->Mem.valid_block mf b.
+Proof.
+ induction regions as[|[[head lo]hi]rest IH];intros m mf F b VB.
+ - cbn[Mem.free_list]in F;injection F as<-;exact VB.
+ - cbn[Mem.free_list]in F;destruct(Mem.free m head lo hi)as[ma|]eqn:A;try discriminate.
+   apply(IH ma mf F);eapply Mem.valid_block_free_1;[exact A|exact VB].
+Qed.
+Lemma old_frame_refl:forall m,OldFrame m m.
+Proof. intros;constructor;auto. Qed.
+Lemma old_frame_trans:forall m ma mf,OldFrame m ma->OldFrame ma mf->OldFrame m mf.
+Proof.
+ intros m ma mf A B;constructor.
+ - intros ch b ofs V;rewrite(old_load _ _ B ch b ofs(old_valid _ _ A b V));apply old_load;assumption.
+ - intros b ofs n V;rewrite(old_bytes _ _ B b ofs n(old_valid _ _ A b V));apply old_bytes;assumption.
+ - intros;eapply old_access;[exact B|eapply old_access;eauto].
+ - intros;eapply old_valid;[exact B|eapply old_valid;eauto].
+Qed.
+Lemma bits_evaluator:forall x m,exists mf,
+ state_eval Execution.ge(Callstate(Internal Source.f___FLOAT_BITS)[Vsingle x]Kstop m)=Some(Vint(Float32.to_bits x),mf) /\ OldFrame m mf.
+Proof.
+ intros x m.
+ destruct(Cexec.do_alloc_variables Execution.ge empty_env m vars)as[e ma]eqn:AL.
+ destruct(allocated_variable Execution.ge vars empty_env m uf tfloat vars_nodup(or_introl eq_refl))as[bf[F[FF[FV FP]]]].
+ destruct(allocated_variable Execution.ge vars empty_env m uu ut vars_nodup(or_intror(or_introl eq_refl)))as[bu[U[UF[UV UP]]]].
+ rewrite AL in F,FP,U,UP;cbn[fst snd]in F,FP,U,UP.
+ assert(SEP:env_separated e).
+ { pose proof(allocation_env_separated Execution.ge vars empty_env m
+  ltac:(intros id b ty E;rewrite PTree.gempty in E;discriminate)
+  ltac:(intros id1 id2 b ty1 ty2 E;rewrite PTree.gempty in E;discriminate))as S.
+  rewrite AL in S;exact S. }
+ assert(FREE:forall id b ty,e!id=Some(b,ty)->Mem.range_perm ma b 0(sizeof Execution.ge ty)Cur Freeable).
+ { intros id b ty E.
+   pose proof(Cexec.do_alloc_variables_sound Execution.ge vars empty_env m)as AA.
+   rewrite AL in AA;cbn[fst snd]in AA.
+   destruct(allocated_environment_origin Execution.ge vars m e ma AA id b ty E)as[EQ|[EQ|BAD]];[| |contradiction].
+   - injection EQ as EI ET;subst id ty;rewrite F in E;injection E as EB;subst b;exact FP.
+   - injection EQ as EI ET;subst id ty;rewrite U in E;injection E as EB;subst b;exact UP. }
+ assert(OUT:forall b,Mem.valid_block m b->forall id ty,e!id=Some(b,ty)->False).
+ { intros b VB id ty E.
+   pose proof(Cexec.do_alloc_variables_sound Execution.ge vars empty_env m)as AA.
+   rewrite AL in AA;cbn[fst snd]in AA.
+   destruct(allocated_environment_origin Execution.ge vars m e ma AA id b ty E)as[EQ|[EQ|BAD]];[| |contradiction].
+   - injection EQ as EI ET;subst id ty;rewrite F in E;injection E as EB;subst b;exact(FF VB).
+   - injection EQ as EI ET;subst id ty;rewrite U in E;injection E as EB;subst b;exact(UF VB). }
+ assert(AF:Mem.valid_access ma Mfloat32 bf 0 Writable).
+ { apply access32;exact FP. }
+ assert(AU:Mem.valid_access ma Mfloat32 bu 0 Writable).
+ { apply access32;rewrite union_size in UP;exact UP. }
+ destruct(Mem.valid_access_store ma Mfloat32 bf 0(Vsingle x)AF)as[mp SP].
+ assert(LD:Mem.load Mfloat32 mp bf 0=Some(Vsingle x)).
+ { erewrite Mem.load_store_same by exact SP;reflexivity. }
+ assert(AUP:Mem.valid_access mp Mfloat32 bu 0 Writable).
+ { eapply Mem.store_valid_access_1;[exact SP|exact AU]. }
+ destruct(body_evaluates e mp bf bu x F U LD AUP)as[mb[BODY SU]].
+ destruct(free_environment Execution.ge e mb SEP)as[mf[FM REST]].
+ { intros id b ty LOOK z RANGE.
+   eapply Mem.perm_store_1;[exact SU|].
+   eapply Mem.perm_store_1;[exact SP|].
+   apply(FREE id b ty LOOK);exact RANGE. }
+ assert(BIND:Cexec.sem_bind_parameters Execution.ge quiet_world e ma[(uf,tfloat)][Vsingle x]=Some mp).
+ { cbn[Cexec.sem_bind_parameters];rewrite F,dec_eq_true.
+   cbv[Cexec.do_assign_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+   rewrite Ptrofs.unsigned_zero,zle_true by(change(4<=18446744073709551616);lia).
+   rewrite SP;reflexivity. }
+ exists mf;split.
+ - change(match Cexec.do_alloc_variables Execution.ge empty_env m vars with(e1,m1)=>
+ match Cexec.sem_bind_parameters Execution.ge quiet_world e1 m1[(uf,tfloat)][Vsingle x]with
+ |Some m2=>match stmt_eval Execution.ge e1 tuint(fn_body Source.f___FLOAT_BITS)m2 with
+ |Some(out,m3)=>cont_eval Execution.ge e1 tuint Kstop out m3|None=>None end|None=>None end end=Some(Vint(Float32.to_bits x),mf)).
+   rewrite AL,BIND,BODY;cbn[cont_eval];rewrite FM;reflexivity.
+ - constructor.
+   + intros ch b ofs VB.
+     rewrite(proj1 REST ch b ofs(OUT b VB)).
+     erewrite Mem.load_store_other by(exact SU||(left;intro EQ;subst b;exact(UF VB))).
+     erewrite Mem.load_store_other by(exact SP||(left;intro EQ;subst b;exact(FF VB))).
+     pose proof(allocation_load_frame Execution.ge vars empty_env m ch b ofs VB)as KEEP.
+     rewrite AL in KEEP;exact KEEP.
+   + intros b ofs n VB.
+     erewrite free_environment_bytes_frame by(exact FM||exact(OUT b VB)).
+     erewrite Mem.loadbytes_store_other by(exact SU||(left;intro EQ;subst b;exact(UF VB))).
+     erewrite Mem.loadbytes_store_other by(exact SP||(left;intro EQ;subst b;exact(FF VB))).
+     pose proof(allocation_bytes_frame Execution.ge vars empty_env m b ofs n VB)as KEEP.
+     rewrite AL in KEEP;exact KEEP.
+   + intros ch b ofs perm VA.
+     apply(proj2 REST ch b ofs perm).
+     * apply OUT;eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[exact VA|constructor].
+     * eapply Mem.store_valid_access_1;[exact SU|].
+       eapply Mem.store_valid_access_1;[exact SP|].
+       pose proof(allocation_access Execution.ge vars empty_env m ch b ofs perm VA)as KEEP.
+       rewrite AL in KEEP;exact KEEP.
+   + intros b VB;apply(free_list_valid _ _ _ FM).
+     eapply Mem.store_valid_block_1;[exact SU|].
+     eapply Mem.store_valid_block_1;[exact SP|].
+     pose proof(allocation_valid_block Execution.ge vars empty_env m b VB)as KEEP.
+     rewrite AL in KEEP;exact KEEP.
+Qed.
+Definition bits_entry(x:float32)(m:mem):Csem.state:=Callstate(Internal Source.f___FLOAT_BITS)[Vsingle x]Kstop m.
+Lemma bits_normal:forall x m,normal_state(bits_entry x m)=true.
+Proof. intros;vm_compute;reflexivity. Qed.
+Lemma bits_names:forall x m,call_names(bits_entry x m).
+Proof. intros;change(list_norepet[uf;uu]);constructor.
+ - simpl;intros[EQ|BAD];[vm_compute in EQ;discriminate|contradiction].
+ - constructor;[simpl;tauto|constructor].
+Qed.
+Theorem bits_call_exists:forall x m,exists mf t,
+ star Csem.step Execution.ge(bits_entry x m)t(Returnstate(Vint(Float32.to_bits x))Kstop mf).
+Proof.
+ intros x m;destruct(bits_evaluator x m)as[mf[EV FRAME]];exists mf.
+ eapply defined_evaluator_return_exists;[apply bits_normal|apply bits_names|exact EV].
+Qed.
+Theorem bits_no_error:forall x m,FiveShared.verification.Obligations.no_error Execution.ge(bits_entry x m).
+Proof.
+ intros x m;destruct(bits_evaluator x m)as[mf[EV FRAME]].
+ eapply defined_evaluator_no_error;[apply bits_normal|apply bits_names|exact EV].
+Qed.
+Theorem bits_every_return:forall x m t v mf,
+ star Csem.step Execution.ge(bits_entry x m)t(Returnstate v Kstop mf)->v=Vint(Float32.to_bits x).
+Proof.
+ intros x m t v mf RUN;destruct(bits_evaluator x m)as[expected[EV FRAME]].
+ exact(proj1(defined_evaluator_exact_return Execution.ge(bits_entry x m)(Vint(Float32.to_bits x))expected t v mf(bits_normal x m)EV RUN)).
+Qed.
+Print Assumptions bits_call_exists.
+Print Assumptions bits_no_error.
+Print Assumptions bits_every_return.
+
+
+FILE crazyflie/models/lpf2pApply/rocq/support/Locals.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveGuidanceEntry Require Import StackCleanup FunctionAllocation.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From PprzTrigInitSupport Require Import Control.
+From FivePIDSupport Require Import Contract Bits CallMemory Locals.
+From FiveLPSupport Require Import Contract Memory.
+From FiveCrazyflieLPF2P Require Import Source Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Record LPLocals(original:mem)(e:env)(m:mem)(bp bx bd bo b:block)(p:ptrofs)(x:float32):Prop:={
+ lc_p:e!FiveCrazyflieLPF2P.Source._lpfData=Some(bp,lp_pointer_type);lc_x:e!FiveCrazyflieLPF2P.Source._sample=Some(bx,tfloat);
+ lc_d:e!FiveCrazyflieLPF2P.Source._delay_element_0=Some(bd,tfloat);lc_o:e!FiveCrazyflieLPF2P.Source._output=Some(bo,tfloat);
+ lc_load_p:Mem.load Mptr m bp 0=Some(Vptr b p);lc_load_x:Mem.load Mfloat32 m bx 0=Some(Vsingle x);
+ lc_separated:env_separated e;lc_free:LocalFreeable FiveCrazyflieLPF2P.Execution.ge e m;lc_fresh:FreshFrom e original;
+ lc_write_d:Mem.valid_access m Mfloat32 bd 0 Writable;lc_write_o:Mem.valid_access m Mfloat32 bo 0 Writable;
+ lc_bits:e!FiveCrazyflieLPF2P.Source.___FLOAT_BITS=None
+}.
+Definition lp_vars:list(ident*type):=[(FiveCrazyflieLPF2P.Source._lpfData,lp_pointer_type);(FiveCrazyflieLPF2P.Source._sample,tfloat);(FiveCrazyflieLPF2P.Source._delay_element_0,tfloat);(FiveCrazyflieLPF2P.Source._output,tfloat)].
+Definition lp_params:list(ident*type):=[(FiveCrazyflieLPF2P.Source._lpfData,lp_pointer_type);(FiveCrazyflieLPF2P.Source._sample,tfloat)].
+Lemma lp_vars_nodup:NoDup(map fst lp_vars).
+Proof. unfold lp_vars;cbn;repeat constructor;simpl;intuition discriminate. Qed.
+Theorem lp_locals_allocate:forall original b p x,exists e ma m bp bx bd bo,
+ Cexec.do_alloc_variables FiveCrazyflieLPF2P.Execution.ge empty_env original lp_vars=(e,ma)/\
+ Cexec.sem_bind_parameters FiveCrazyflieLPF2P.Execution.ge Control.quiet e ma lp_params[Vptr b p;Vsingle x]=Some m/\
+ LPLocals original e m bp bx bd bo b p x/\OldFrame original m.
+Proof.
+ intros original b p x;destruct(Cexec.do_alloc_variables FiveCrazyflieLPF2P.Execution.ge empty_env original lp_vars)as[e ma]eqn:AL.
+ destruct(allocated_variable FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source._lpfData lp_pointer_type lp_vars_nodup ltac:(unfold lp_vars;simpl;auto 10))as[bp[P[FP[VP PP]]]].
+ destruct(allocated_variable FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source._sample tfloat lp_vars_nodup ltac:(unfold lp_vars;simpl;auto 10))as[bx[X[FX[VX PX]]]].
+ destruct(allocated_variable FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source._delay_element_0 tfloat lp_vars_nodup ltac:(unfold lp_vars;simpl;auto 10))as[bd[D[FD[VD PD]]]].
+ destruct(allocated_variable FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source._output tfloat lp_vars_nodup ltac:(unfold lp_vars;simpl;auto 10))as[bo[O[FO[VO PO]]]].
+ rewrite AL in P,X,D,O,PP,PX,PD,PO;cbn[fst snd]in P,X,D,O,PP,PX,PD,PO.
+ assert(SEP:env_separated e).
+ { pose proof(allocation_env_separated FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original
+ ltac:(intros id q ty E;rewrite PTree.gempty in E;discriminate)
+ ltac:(intros id1 id2 q ty1 ty2 E;rewrite PTree.gempty in E;discriminate))as S;rewrite AL in S;exact S. }
+ assert(NPX:bp<>bx).
+ { intro EQ;subst bx;assert(ID:FiveCrazyflieLPF2P.Source._lpfData=FiveCrazyflieLPF2P.Source._sample)by(eapply SEP;eauto);vm_compute in ID;discriminate. }
+ assert(FREE:LocalFreeable FiveCrazyflieLPF2P.Execution.ge e ma).
+ { intros id q ty E;pose proof(Cexec.do_alloc_variables_sound FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original)as A;rewrite AL in A;cbn[fst snd]in A.
+ destruct(allocated_environment_origin FiveCrazyflieLPF2P.Execution.ge lp_vars original e ma A id q ty E)as[EQ|[EQ|[EQ|[EQ|BAD]]]];[| | | |contradiction].
+ - injection EQ as EI ET;subst id ty;rewrite P in E;injection E as EB;subst q;exact PP.
+ - injection EQ as EI ET;subst id ty;rewrite X in E;injection E as EB;subst q;exact PX.
+ - injection EQ as EI ET;subst id ty;rewrite D in E;injection E as EB;subst q;exact PD.
+ - injection EQ as EI ET;subst id ty;rewrite O in E;injection E as EB;subst q;exact PO. }
+ assert(FRESH:FreshFrom e original).
+ { intros q VB id ty E;pose proof(Cexec.do_alloc_variables_sound FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original)as A;rewrite AL in A;cbn[fst snd]in A.
+ destruct(allocated_environment_origin FiveCrazyflieLPF2P.Execution.ge lp_vars original e ma A id q ty E)as[EQ|[EQ|[EQ|[EQ|BAD]]]];[| | | |contradiction].
+ - injection EQ as EI ET;subst id ty;rewrite P in E;injection E as EB;subst q;exact(FP VB).
+ - injection EQ as EI ET;subst id ty;rewrite X in E;injection E as EB;subst q;exact(FX VB).
+ - injection EQ as EI ET;subst id ty;rewrite D in E;injection E as EB;subst q;exact(FD VB).
+ - injection EQ as EI ET;subst id ty;rewrite O in E;injection E as EB;subst q;exact(FO VB). }
+ assert(AP:Mem.valid_access ma Mptr bp 0 Writable)by(apply pointer_access;exact PP).
+ destruct(Mem.valid_access_store ma Mptr bp 0(Vptr b p)AP)as[mp SP].
+ assert(AX:Mem.valid_access mp Mfloat32 bx 0 Writable)by(eapply Mem.store_valid_access_1;[exact SP|apply access32;exact PX]).
+ destruct(Mem.valid_access_store mp Mfloat32 bx 0(Vsingle x)AX)as[m SX].
+ assert(LP:Mem.load Mptr m bp 0=Some(Vptr b p)).
+ { erewrite Mem.load_store_other by(exact SX||(left;exact NPX));erewrite Mem.load_store_same by exact SP;reflexivity. }
+ assert(LX:Mem.load Mfloat32 m bx 0=Some(Vsingle x))by(erewrite Mem.load_store_same by exact SX;reflexivity).
+ assert(FINALFREE:LocalFreeable FiveCrazyflieLPF2P.Execution.ge e m).
+ { intros id q ty LOOK z RANGE;eapply Mem.perm_store_1;[exact SX|];eapply Mem.perm_store_1;[exact SP|];apply(FREE id q ty LOOK);exact RANGE. }
+ assert(WD:Mem.valid_access m Mfloat32 bd 0 Writable)by(apply access32;exact(FINALFREE FiveCrazyflieLPF2P.Source._delay_element_0 bd tfloat D)).
+ assert(WO:Mem.valid_access m Mfloat32 bo 0 Writable)by(apply access32;exact(FINALFREE FiveCrazyflieLPF2P.Source._output bo tfloat O)).
+ assert(FRAME:OldFrame original m).
+ { constructor.
+ - intros ch q ofs VB;erewrite Mem.load_store_other by(exact SX||(left;intro EQ;subst q;exact(FX VB)));erewrite Mem.load_store_other by(exact SP||(left;intro EQ;subst q;exact(FP VB))).
+   pose proof(allocation_load_frame FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original ch q ofs VB)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros q ofs n VB;erewrite Mem.loadbytes_store_other by(exact SX||(left;intro EQ;subst q;exact(FX VB)));erewrite Mem.loadbytes_store_other by(exact SP||(left;intro EQ;subst q;exact(FP VB))).
+   pose proof(allocation_bytes_frame FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original q ofs n VB)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros ch q ofs perm VA;eapply Mem.store_valid_access_1;[exact SX|];eapply Mem.store_valid_access_1;[exact SP|];pose proof(allocation_access FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original ch q ofs perm VA)as KEEP;rewrite AL in KEEP;exact KEEP.
+ - intros q VB;eapply Mem.store_valid_block_1;[exact SX|];eapply Mem.store_valid_block_1;[exact SP|];pose proof(allocation_valid_block FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original q VB)as KEEP;rewrite AL in KEEP;exact KEEP. }
+ assert(BITS:e!FiveCrazyflieLPF2P.Source.___FLOAT_BITS=None).
+ { pose proof(allocation_keeps_binding FiveCrazyflieLPF2P.Execution.ge lp_vars empty_env original FiveCrazyflieLPF2P.Source.___FLOAT_BITS)as KEEP.
+ assert(NOT:~In FiveCrazyflieLPF2P.Source.___FLOAT_BITS(map fst lp_vars))by(vm_compute;intros[EQ|[EQ|[EQ|[EQ|BAD]]]];try discriminate;contradiction).
+ specialize(KEEP NOT);rewrite AL in KEEP;cbn[fst]in KEEP;rewrite PTree.gempty in KEEP;exact KEEP. }
+ assert(BIND:Cexec.sem_bind_parameters FiveCrazyflieLPF2P.Execution.ge Control.quiet e ma lp_params[Vptr b p;Vsingle x]=Some m).
+ { unfold lp_params;cbn[Cexec.sem_bind_parameters].
+ rewrite P,dec_eq_true;cbv[Cexec.do_assign_loc tfloat lp_pointer_type tptr noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite ?Ptrofs.unsigned_zero;rewrite ?zle_true by(change(8<=18446744073709551616);lia);rewrite SP.
+ rewrite X,dec_eq_true;cbv[Cexec.do_assign_loc tfloat lp_pointer_type tptr noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite ?Ptrofs.unsigned_zero;rewrite ?zle_true by(change(4<=18446744073709551616);lia);rewrite SX;reflexivity. }
+ exists e,ma,m,bp,bx,bd,bo;split;[reflexivity|split;[exact BIND|split;[constructor;assumption|exact FRAME]]].
+Qed.
+Lemma lp_locals_after_old:forall original e m mf bp bx bd bo b p x,
+ LPLocals original e m bp bx bd bo b p x->OldFrame m mf->LPLocals original e mf bp bx bd bo b p x.
+Proof.
+ intros original e m mf bp bx bd bo b p x C F;destruct C as[P X D O LP LX SEP FREE FRESH WD WO BITS];constructor;auto.
+ - rewrite(old_load _ _ F Mptr bp 0(from_load_valid _ _ _ _ _ LP));assumption.
+ - rewrite(old_load _ _ F Mfloat32 bx 0(from_load_valid _ _ _ _ _ LX));assumption.
+ - eapply freeable_after_frame;eauto.
+ - eapply old_access;eauto.
+ - eapply old_access;eauto.
+Qed.
+Lemma lp_locals_after_store:forall original e m mf bp bx bd bo b p x ch q ofs v,
+ LPLocals original e m bp bx bd bo b p x->Mem.store ch m q ofs v=Some mf->q<>bp->q<>bx->LPLocals original e mf bp bx bd bo b p x.
+Proof.
+ intros original e m mf bp bx bd bo b p x ch q ofs v C ST NP NX;destruct C as[P X D O LP LX SEP FREE FRESH WD WO BITS];constructor;auto.
+ - erewrite Mem.load_store_other by(exact ST||(left;congruence));exact LP.
+ - erewrite Mem.load_store_other by(exact ST||(left;congruence));exact LX.
+ - intros id bb ty LOOK z R;eapply Mem.perm_store_1;[exact ST|apply(FREE id bb ty LOOK);exact R].
+ - eapply Mem.store_valid_access_1;eauto.
+ - eapply Mem.store_valid_access_1;eauto.
+Qed.
+Lemma lp_fresh_distinct:forall original e m bp bx bd bo b p x bb,
+ LPLocals original e m bp bx bd bo b p x->Mem.valid_block original bb->bb<>bp/\bb<>bx/\bb<>bd/\bb<>bo.
+Proof. intros original e m bp bx bd bo b p x bb C VB;destruct C as[P X D O LP LX SEP FREE FRESH WD WO BITS];repeat split;intro EQ;subst bb;eapply FRESH;eauto. Qed.
+
+
+FILE crazyflie/models/lpf2pApply/rocq/no_error/attempts/001/check.py
+#!/usr/bin/env python3
+from pathlib import Path
+import argparse,hashlib,json,re,shutil,sys
+root=Path(__file__).resolve().parents[7];case=root/'crazyflie/models/lpf2pApply';oldcase=root/'crazyflie/models/pidUpdate';attempt=Path(__file__).resolve().parent
+sys.path.insert(0,str(root/'scripts'));from five_telemetry import Run
+p=argparse.ArgumentParser();p.add_argument('--run',required=True);p.add_argument('--module',action='append');p.add_argument('--kernel',action='store_true');p.add_argument('--certify-only',action='store_true');p.add_argument('--resume',action='store_true');p.add_argument('--show-policy',action='store_true');a=p.parse_args();run=Run(a.run)
+mapping={'FivePIDSafetyAttempt001':root/'crazyflie/models/pidUpdate/rocq/no_error/attempts/001','FivePIDTerminationSupport':root/'paparazzi/relations/pid_position_translation/attempts/002/safety','FivePIDTermination':root/'crazyflie/models/pidUpdate/rocq/termination/attempts/001','FiveStabEulerSupport':root/'paparazzi/models/stab_sp_to_eulers_i/rocq/support','PprzTrigInitSupport':root/'paparazzi/relations/trig_plain_compressed_12/init_support','PprzTrigRelationSupport':root/'paparazzi/relations/trig_plain_compressed_12/support','FiveShared':root/'shared','FiveCrazyfliePID':root/'crazyflie/models/pidUpdate/align/model','FivePIDSupport':root/'crazyflie/models/pidUpdate/rocq/support','FivePIDSafety':root/'crazyflie/models/pidUpdate/rocq/no_error/problem','FivePIDReal':root/'crazyflie/relations/pid_real_roundoff/problem','FiveGuidanceSemantics':root/'paparazzi/relations/guidance_mode/support/semantics','FiveGuidanceAllOrder':root/'paparazzi/relations/guidance_mode/support/allorder','FiveGuidanceAllocation':root/'paparazzi/relations/guidance_mode/support/allocation','FiveGuidanceEntry':root/'paparazzi/relations/guidance_mode/support/entry','FiveLowpassSupport':root/'paparazzi/relations/lowpass_recovery/support','FiveLPSafetyAttempt001':root/'crazyflie/models/lpf2pApply/rocq/no_error/attempts/001','FiveLPSafety':root/'crazyflie/models/lpf2pApply/rocq/no_error/problem','FiveLPSupport':root/'crazyflie/models/lpf2pApply/rocq/support','FiveCrazyflieLPF2P':root/'crazyflie/models/lpf2pApply/align/model'}
+def locate(mod):
+ if mod=='FivePIDTermination.Spec':return('FivePIDTermination',oldcase/'rocq/termination/problem/Spec.v')
+ ns=next((k for k in sorted(mapping,key=len,reverse=True) if mod.startswith(k+'.')),None)
+ return None if ns is None else (ns,mapping[ns]/('/'.join(mod[len(ns)+1:].split('.'))+'.v'))
+import os,time,threading,signal
+INNER_SECONDS=1800.0
+OUTER_SECONDS=2100.0
+POLICY={'direct_verifier_argv':True,'inner_wall_seconds':INNER_SECONDS,'telemetry_outer_wall_seconds':OUTER_SECONDS,'timeout_target':'only a bound Rocq leaf process descended from this checker, with exact final verifier argument and unchanged Linux PID starttime; never GNU time or a process group'}
+if a.show_policy:
+ print(json.dumps(POLICY,indent=2));raise SystemExit(0)
+for pth in [case/'prepare/source'/n for n in ['lpf2pApply.c','bindings.json','math.h','filter.h']]+[attempt/'check.py',case/'align/model/compcert-manifest.json',case/'align/request.json']:
+ run.capture(pth,'current-input-'+pth.name+'-'+hashlib.sha256(pth.read_bytes()).hexdigest()[:12],area='inputs')
+
+last_watchdog={}
+def checked_command(argv,label):
+ global last_watchdog
+ stop=threading.Event();owner=os.getpid();start=time.monotonic();bound={};outcome={**POLICY,'triggered':False,'observed_workers':[]}
+ def scan():
+  table={};workers={}
+  for path in Path('/proc').iterdir():
+   if not path.name.isdigit():continue
+   try:
+    pid=int(path.name);stat=path.joinpath('stat').read_text().rpartition(')')[2].split();parent=int(stat[1]);birth=stat[19]
+    table[pid]=parent;args=path.joinpath('cmdline').read_bytes().split(b'\0');program=Path(args[0].decode(errors='replace')).name if args and args[0]else''
+    if argv[-1].encode()in args and ('rocq'in program or'coqc'in program):workers[pid]=(birth,program)
+   except(OSError,ValueError,IndexError):continue
+  def descendant(pid):
+   seen=set()
+   while pid in table and pid not in seen:
+    seen.add(pid);pid=table[pid]
+    if pid==owner:return True
+   return False
+  return{pid:data for pid,data in workers.items()if descendant(pid)},table
+ def watch():
+  while not stop.wait(0.25):
+   workers,parents=scan()
+   if bound and not any((pid,birth)in bound for pid,(birth,program)in workers.items()):
+    outcome['monitor_stopped']='bound workers exited or PID starttime changed';return
+   for pid,(birth,program)in workers.items():bound[(pid,birth)]=program
+   if time.monotonic()-start<INNER_SECONDS:continue
+   leaves=[(pid,birth,program)for pid,(birth,program)in workers.items()if not any(parents.get(other)==pid for other in workers)]
+   for pid,birth,program in leaves:
+    if(pid,birth)not in bound:continue
+    try:
+     # Revalidate ancestry, argument, and PID starttime at the signal boundary.
+     current,_=scan()
+     if current.get(pid)!=(birth,program):continue
+     os.kill(pid,signal.SIGTERM);outcome['triggered']=True;outcome.setdefault('signalled_workers',[]).append({'pid':pid,'starttime_ticks':birth,'program':program})
+    except ProcessLookupError:pass
+   return
+ watcher=threading.Thread(target=watch,daemon=True);watcher.start()
+ try:return run.command(argv,label,OUTER_SECONDS)
+ finally:
+  stop.set();watcher.join(timeout=2)
+  outcome['observed_workers']=[{'pid':pid,'starttime_ticks':birth,'program':program}for(pid,birth),program in bound.items()]
+  outcome['elapsed_seconds']=time.monotonic()-start;last_watchdog=outcome
+if not a.certify_only:
+ order=[];seen=set()
+ def visit(mod):
+  if mod in seen:return
+  q=locate(mod)
+  if q is None:return
+  seen.add(mod);ns,src=q
+  text=re.sub(r'\(\*.*?\*\)','',src.read_text(),flags=re.S)
+  for prefix,tail in re.findall(r'From\s+([\w.]+)\s+Require(?:\s+Import|\s+Export)?\s+([^.;]+)\.',text):
+   for name in tail.split():visit(prefix+'.'+name)
+  for tail in re.findall(r'(?m)^Require(?:\s+Import|\s+Export)?\s+([\w.\s]+?)\.\s*$',text):
+   for name in tail.split():visit(name)
+  order.append((mod,ns,src))
+ mods=a.module or['FiveLPSafetyAttempt001.Proof','FiveLPSafetyAttempt001.GoalBinding']
+ for mod in mods:visit(mod)
+ b=attempt/'evidence/checked';flags=[]
+ for ns in [n for n in mapping if n in {row[1]for row in order}]:flags+=['-Q',str(b/ns),ns]
+ previous=json.loads((attempt/'evidence/checker-run.json').read_text())if(attempt/'evidence/checker-run.json').exists()else{'inputs':[]}
+ oldrows={r['module']:r for r in previous['inputs']}
+ rows=[]
+ for mod,ns,src in order:
+  dst=(b/ns/(mod[len(ns)+1:].replace('.','/')+'.v'));dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
+  run.capture(dst,'compiled-'+mod+'-'+hashlib.sha256(src.read_bytes()).hexdigest()[:12],area='inputs');rows.append({'module':mod,'source':str(src.relative_to(root)),'snapshot':str(dst.relative_to(root)),'sha256':hashlib.sha256(src.read_bytes()).hexdigest()})
+ receipt={'schema':'five-checker-run/1','status':'running','inputs':rows,'commands':[]}
+ for row in rows:
+  if a.resume and row['module']in oldrows and row['sha256']==oldrows[row['module']]['sha256']and(root/row['snapshot']).with_suffix('.vo').exists()and any(c.get('status')=='passed'and c.get('argv',[])[:2]==['rocq','compile']and row['snapshot']in[str(Path(x).relative_to(root))for x in c.get('argv',[])if x.endswith('.v')and Path(x).is_absolute()]for c in run.read('run.json')['commands']):continue
+  try:checked_command(['rocq','compile',*flags,str(root/row['snapshot'])],'compile-'+row['module'])
+  finally:
+   q=run.read('run.json')['commands'][-1];receipt['commands'].append({**q,'watchdog':last_watchdog})
+   if q['status']!='passed':receipt['status']='failed'
+   (attempt/'evidence/checker-run.json').write_text(json.dumps(receipt,indent=2)+'\n')
+ if a.kernel:
+  checked_command(['rocq','check','-silent',*flags,*mods],'kernel-requested-goals')
+ receipt['status']='passed';(attempt/'evidence/checker-run.json').write_text(json.dumps(receipt,indent=2)+'\n')
+ print('Compiled:',', '.join(mods))
+
+if a.kernel or a.certify_only:
+ from example_proof_gate import certificate_source,validate_current
+ import subprocess
+ sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+ rel=lambda p:str(Path(p).relative_to(root))
+ evidence=attempt/'evidence';receipt=json.loads((evidence/'checker-run.json').read_text())
+ if receipt['status']!='passed':raise RuntimeError('checker did not pass')
+ rows=receipt['inputs'];certrow=next(r for r in rows if r['module']=='FiveLPSafetyAttempt001.GoalBinding')
+ proofrows=[r for r in rows if r is not certrow]
+ for row in rows:
+  if sha(root/row['source'])!=row['sha256'] or sha(root/row['snapshot'])!=row['sha256']:raise RuntimeError('source changed: '+row['source'])
+ extra=[case/'prepare/source'/n for n in ['lpf2pApply.c','bindings.json','math.h','filter.h']]
+ index={'schema':'five-proof-inputs/1','dependency_sha256':{r['source']:r['sha256'] for r in proofrows},'semantic_dependencies':json.loads((case/'align/model/compcert-manifest.json').read_text())['semantic_dependencies']}
+ index['dependency_sha256'].update({rel(p):sha(p) for p in extra});(attempt/'inputs.json').write_text(json.dumps(index,indent=2)+'\n')
+ goals=['NoError','NormalCallSummary','AllReturns'];names=['no_error_proved','normal_call_summary_proved','all_returns_proved']
+ bindings=[{'requested_goal':g,'theorem':'FiveLPSafetyAttempt001.Proof.'+n,'type':'FiveLPSafety.Spec.'+g}for g,n in zip(goals,names)]
+ imports=['FiveLPSafety.Spec','FiveLPSafetyAttempt001.Proof']
+ if (root/certrow['snapshot']).read_text()!=certificate_source(imports,bindings):raise RuntimeError('non-exact certificate')
+ commands=run.read('run.json')['commands'];kernel=next(c for c in reversed(commands) if c['id'].endswith('kernel-requested-goals')and c['status']=='passed')
+ compilecert=next(c for c in reversed(commands)if c['id'].endswith('compile-FiveLPSafetyAttempt001.GoalBinding')and c['status']=='passed')
+ deps={r['snapshot']:r['sha256']for r in proofrows}
+ common={'kind':'rocq-kernel-check','run':rel(run.folder),'command_id':kernel['id'],'theorems':[r['theorem']for r in bindings]+['FiveLPSafetyAttempt001.Proof.generated_no_error_proved'],'statement_artifacts':[next(r['snapshot']for r in rows if r['module']=='FiveLPSafetyAttempt001.Proof')],'dependency_sha256':deps}
+ (evidence/'proof-kernel-evidence.json').write_text(json.dumps(common,indent=2)+'\n')
+ certreceipt={**common,'theorems':['FiveLPSafetyAttempt001.GoalBinding.goal_'+str(i)for i in range(3)],'statement_artifacts':[certrow['snapshot']],'dependency_sha256':{**deps,certrow['snapshot']:certrow['sha256']}}
+ (evidence/'goal-kernel-evidence.json').write_text(json.dumps(certreceipt,indent=2)+'\n')
+ validation={'schema':'five-proof-validation/1','index':{'path':rel(attempt/'inputs.json'),'sha256':sha(attempt/'inputs.json')},'inputs':[{'path':r['source'],'sha256':r['sha256'],'snapshot':r['snapshot']}for r in proofrows]+[{'path':rel(p),'sha256':sha(p)}for p in extra+[attempt/'check.py']], 'kernel_evidence':rel(evidence/'proof-kernel-evidence.json'),'goal_bindings':bindings,'certificate':{'path':certrow['snapshot'],'sha256':certrow['sha256'],'module':'FiveLPSafetyAttempt001.GoalBinding','imports':imports,'run':rel(run.folder),'compile_command_id':compilecert['id'],'kernel_command_id':kernel['id'],'kernel_evidence':rel(evidence/'goal-kernel-evidence.json')}}
+ (evidence/'goal-validation.json').write_text(json.dumps(validation,indent=2)+'\n')
+ status={'schema':'five-proof-problem/1','status':'proved','active_attempt':'../attempts/001','specification':'Spec.v','requested_goals':goals}
+ run.finish('passed','Canonical all-successor Csem safety and return summaries, plus explicit generated alignment obligation bindings, checked independently with exact canonical goal bindings.',{'proof':attempt/'Proof.v','certificate':root/certrow['snapshot'],'kernel':evidence/'proof-kernel-evidence.json'})
+ status_path=case/'rocq/no_error/problem/status.json'
+ status_path.write_text(json.dumps(status,indent=2)+'\n')
+ status=json.loads(status_path.read_text())
+ assert status['status']=='proved' and status['requested_goals']==goals and status['active_attempt']=='../attempts/001'
+ validate_current(root,status_path.parent,attempt,status)
+ (evidence/'validation-result.json').write_text(json.dumps({'status':'passed','validator':'example_proof_gate.validate_current','goals':goals},indent=2)+'\n')
+ audit=subprocess.run([sys.executable,str(root/'scripts/audit-costs.py'),'--run',str(run.folder)],capture_output=True,text=True)
+ (evidence/'cost-audit.txt').write_text(audit.stdout+audit.stderr)
+ metrics=run.read('metrics.json');t=metrics['tokens'];tm=metrics['time'];mm=metrics['memory']
+ costs={'schema':'five-stage-costs/1','records':[{'stage':'five-rocq','run':rel(run.folder),'status':'recorded','agent':{'model':'gpt-6.1-sol','requested_reasoning_effort':'ultra','actual_reasoning_effort':'ultra','session_id':'01a20beb-fa99-7122-adbf-27df96633a13','evidence':os.path.relpath(case/'prepare/report/evidence/runtime-config.json',attempt)},'evidence':[os.path.relpath(run.folder/n,attempt)for n in ['run.json','metrics.json']]+['evidence/cost-audit.txt'],'time':{'wall_seconds':tm['wall_seconds'],'tool_cpu_seconds':tm['cpu_tool_seconds']},'token':{'input':t['input_tokens'],'output':t['output_tokens'],'total':t['total_tokens'],'cached_input':t['cached_input_tokens'],'reasoning_output':t['reasoning_output_tokens']},'memory':{'tool_peak_rss_bytes':mm['peak_process_tree_rss_sampled_bytes'],'tool_max_individual_process_rss_bytes':mm['max_individual_process_rss_bytes']},'scope':'Complete real LP safety construction, including all source/namespace/compile failures and repairs, fresh full dependency compile and independent kernel/exact-goal check. Source model is never edited. Parent/attempt actor windows overlap and use event-ID union; cache/reasoning are subsets. Post-finish deterministic serialization excluded.'}]}
+ prior=json.loads((attempt/'costs.json').read_text())if(attempt/'costs.json').exists()else{'records':[]}
+ oldruns={x['run']for x in prior['records']};prior['records'] += [x for x in costs['records']if x['run']not in oldruns];(attempt/'costs.json').write_text(json.dumps({'schema':'five-stage-costs/1','records':prior['records']},indent=2)+'\n')
+ print('Actual canonical status read-back:',status['status'],status['requested_goals'],'exact validation passed; cost audit exit',audit.returncode)
+
+
+FILE crazyflie/models/pidUpdate/rocq/termination/attempts/001/TargetTermination.v
+MISSING
+TERMINATION_PATHS ['crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/checked/FivePIDTerminationSupport/TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/checked/FiveGuidanceSemantics/WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T095957-1dc91b69cf/five-rocq/inputs/compiled-TerminationProof--Proof.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T095957-1dc91b69cf/five-rocq/inputs/compiled-TargetTermination--TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T095957-1dc91b69cf/five-rocq/inputs/compiled-TerminationSpec--Spec.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTermination.Spec-0944a3d14e80--Spec.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTermination.Spec--Spec.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FiveGuidanceSemantics.WeightedTermination--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTermination.Proof--Proof.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTerminationSupport.TargetTermination--TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTerminationSupport.TargetTermination-e6556130557e--TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FivePIDTermination.Proof-74438a640d29--Proof.v', 'crazyflie/models/pidUpdate/rocq/cbmc_recheck/attempts/001/evidence/20261124T112355-c2f50e7a04/five-rocq/inputs/compiled-FiveGuidanceSemantics.WeightedTermination-1cce986c8d11--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T112914-90bd4105ce/five-rocq/inputs/compiled-FivePIDTermination.Spec--Spec.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T112914-90bd4105ce/five-rocq/inputs/compiled-FiveGuidanceSemantics.WeightedTermination--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T112914-90bd4105ce/five-rocq/inputs/compiled-FivePIDTermination.Proof--Proof.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T112914-90bd4105ce/five-rocq/inputs/compiled-FivePIDTerminationSupport.TargetTermination--TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FivePIDTerminationSupport/TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FiveGuidanceSemantics/WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T053616-ee1a203fa3/five-rocq/inputs/compiled-FiveGuidanceSemantics.WeightedTermination--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/20261124T053616-ee1a203fa3/five-rocq/inputs/atomic-prefix-WeightedTermination--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/20261124T052206-353f4e39b0/five-rocq/evidence/compiled-semantics-WeightedTermination.v--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/20261124T052206-353f4e39b0/five-rocq/evidence/compiled-target-TargetTermination.v--TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/checked/semantics/WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/checked/target/TargetTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/20261124T053204-80b02771fb/five-rocq/inputs/compiled-semantics-WeightedTermination.v--WeightedTermination.v', 'crazyflie/models/pidUpdate/rocq/termination/attempts/001/evidence/20261124T053204-80b02771fb/five-rocq/inputs/compiled-target-TargetTermination.v--TargetTermination.v']

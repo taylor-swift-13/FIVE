@@ -1,0 +1,47 @@
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+EXISTS
+(exists (rule : string) (t : trace) (next : state),
+   In (TR rule t next)
+     (map (expr_final_state f k e)
+        (map
+           (fun z : (expr -> expr) * reduction =>
+            (fun x : expr =>
+             Econdition (fst z x) (float_read it) (float_read iff) tfloat,
+             snd z))
+           (map
+              (fun z : (expr -> expr) * reduction =>
+               (fun x : expr => Ebinop Olt (fst z x) (float_read id2) tint,
+                snd z))
+              (map
+                 (fun z : (expr -> expr) * reduction =>
+                  (fun x : expr => Evalof (fst z x) tfloat, snd z))
+                 (if type_eq tfloat tfloat
+                  then
+                   topred
+                     (Lred "red_var_local" (Eloc b1 Ptrofs.zero Full tfloat)
+                        m)
+                  else stuck)) ++
+            map
+              (fun z : (expr -> expr) * reduction =>
+               (fun x : expr => Ebinop Olt (float_read id1) (fst z x) tint,
+                snd z))
+              (map
+                 (fun z : (expr -> expr) * reduction =>
+                  (fun x : expr => Evalof (fst z x) tfloat, snd z))
+                 (if type_eq tfloat tfloat
+                  then
+                   topred
+                     (Lred "red_var_local" (Eloc b2 Ptrofs.zero Full tfloat)
+                        m)
+                  else stuck))))))

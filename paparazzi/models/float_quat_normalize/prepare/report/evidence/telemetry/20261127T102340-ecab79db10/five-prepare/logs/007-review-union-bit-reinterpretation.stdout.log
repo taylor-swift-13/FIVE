@@ -1,0 +1,145 @@
+FILE /home/yangfp/.opam/five/lib/coq/user-contrib/compcert/common/Memdata.v
+422: Definition encode_val (chunk: memory_chunk) (v: val) : list memval :=
+423:   match v, chunk with
+424:   | Vint n, (Mbool | Mint8signed | Mint8unsigned) => inj_bytes (encode_int 1%nat (Int.unsigned n))
+425:   | Vint n, (Mint16signed | Mint16unsigned) => inj_bytes (encode_int 2%nat (Int.unsigned n))
+426:   | Vint n, Mint32 => inj_bytes (encode_int 4%nat (Int.unsigned n))
+427:   | Vptr b ofs, Mint32 => if Archi.ptr64 then List.repeat Undef 4%nat else inj_value Q32 v
+428:   | Vlong n, Mint64 => inj_bytes (encode_int 8%nat (Int64.unsigned n))
+429:   | Vptr b ofs, Mint64 => if Archi.ptr64 then inj_value Q64 v else List.repeat Undef 8%nat
+430:   | Vsingle n, Mfloat32 => inj_bytes (encode_int 4%nat (Int.unsigned (Float32.to_bits n)))
+431:   | Vfloat n, Mfloat64 => inj_bytes (encode_int 8%nat (Int64.unsigned (Float.to_bits n)))
+432:   | _, Many32 => inj_value Q32 v
+433:   | _, Many64 => inj_value Q64 v
+434:   | _, _ => List.repeat Undef (size_chunk_nat chunk)
+435:   end.
+436: 
+437: Definition decode_val (chunk: memory_chunk) (vl: list memval) : val :=
+438:   match proj_bytes vl with
+439:   | Some bl =>
+440:       match chunk with
+441:       | Mbool => Val.norm_bool (Vint (Int.zero_ext 8 (Int.repr (decode_int bl))))
+442:       | Mint8signed => Vint(Int.sign_ext 8 (Int.repr (decode_int bl)))
+443:       | Mint8unsigned => Vint(Int.zero_ext 8 (Int.repr (decode_int bl)))
+444:       | Mint16signed => Vint(Int.sign_ext 16 (Int.repr (decode_int bl)))
+445:       | Mint16unsigned => Vint(Int.zero_ext 16 (Int.repr (decode_int bl)))
+446:       | Mint32 => Vint(Int.repr(decode_int bl))
+447:       | Mint64 => Vlong(Int64.repr(decode_int bl))
+448:       | Mfloat32 => Vsingle(Float32.of_bits (Int.repr (decode_int bl)))
+449:       | Mfloat64 => Vfloat(Float.of_bits (Int64.repr (decode_int bl)))
+450:       | Many32 => Vundef
+451:       | Many64 => Vundef
+452:       end
+453:   | None =>
+454:       match chunk with
+455:       | Mint32 => if Archi.ptr64 then Vundef else Val.load_result chunk (proj_value Q32 vl)
+456:       | Many32 => Val.load_result chunk (proj_value Q32 vl)
+457:       | Mint64 => if Archi.ptr64 then Val.load_result chunk (proj_value Q64 vl) else Vundef
+458:       | Many64 => Val.load_result chunk (proj_value Q64 vl)
+459:       | _ => Vundef
+437: Definition decode_val (chunk: memory_chunk) (vl: list memval) : val :=
+438:   match proj_bytes vl with
+439:   | Some bl =>
+440:       match chunk with
+441:       | Mbool => Val.norm_bool (Vint (Int.zero_ext 8 (Int.repr (decode_int bl))))
+442:       | Mint8signed => Vint(Int.sign_ext 8 (Int.repr (decode_int bl)))
+443:       | Mint8unsigned => Vint(Int.zero_ext 8 (Int.repr (decode_int bl)))
+444:       | Mint16signed => Vint(Int.sign_ext 16 (Int.repr (decode_int bl)))
+445:       | Mint16unsigned => Vint(Int.zero_ext 16 (Int.repr (decode_int bl)))
+446:       | Mint32 => Vint(Int.repr(decode_int bl))
+447:       | Mint64 => Vlong(Int64.repr(decode_int bl))
+448:       | Mfloat32 => Vsingle(Float32.of_bits (Int.repr (decode_int bl)))
+449:       | Mfloat64 => Vfloat(Float.of_bits (Int64.repr (decode_int bl)))
+450:       | Many32 => Vundef
+451:       | Many64 => Vundef
+452:       end
+453:   | None =>
+454:       match chunk with
+455:       | Mint32 => if Archi.ptr64 then Vundef else Val.load_result chunk (proj_value Q32 vl)
+456:       | Many32 => Val.load_result chunk (proj_value Q32 vl)
+457:       | Mint64 => if Archi.ptr64 then Val.load_result chunk (proj_value Q64 vl) else Vundef
+458:       | Many64 => Val.load_result chunk (proj_value Q64 vl)
+459:       | _ => Vundef
+460:       end
+461:   end.
+462: 
+463: Ltac solve_encode_val_length :=
+464:   match goal with
+465:   | [ |- length (inj_bytes _) = _ ] => rewrite length_inj_bytes; solve_encode_val_length
+466:   | [ |- length (encode_int _ _) = _ ] => apply encode_int_length
+467:   | [ |- length (if ?x then _ else _) = _ ] => destruct x eqn:?; solve_encode_val_length
+468:   | _ => reflexivity
+469:   end.
+470: 
+471: Lemma encode_val_length:
+472:   forall chunk v, length(encode_val chunk v) = size_chunk_nat chunk.
+473: Proof.
+474:   intros. destruct v; simpl; destruct chunk; solve_encode_val_length.
+FILE /home/yangfp/.opam/five/lib/coq/user-contrib/compcert/cfrontend/Ctypes.v
+81:   | Tunion: ident -> attr -> type.                  (**r union types *)
+82: 
+83: Lemma intsize_eq: forall (s1 s2: intsize), {s1=s2} + {s1<>s2}.
+128:   | Tunion id a => a
+129:   end.
+130: 
+143:   | Tunion id a => Tunion id (f a)
+144:   end.
+145: 
+302:   | Tstruct id _ | Tunion id _ =>
+303:       match env!id with Some co => true | None => false end
+304:   end.
+342:       | Tstruct id _ | Tunion id _ =>
+343:           match env!id with Some co => co_alignof co | None => 1 end
+344:     end).
+405:   | Tstruct id _ | Tunion id _ =>
+406:       match env!id with Some co => co_sizeof co | None => 0 end
+407:   end.
+629: Definition sizeof_struct (env: composite_env) (m: members) : Z :=
+630:   bytes_of_bits (bitsizeof_struct env 0 m).
+631: 
+919:   | Tunion _ _ => By_copy
+920: end.
+921: 
+951:   | Tstruct id _ | Tunion id _ =>
+952:       match env!id with
+953:       | Some co => Z.min 8 (co_alignof co)
+1045:   | Tstruct id _ | Tunion id _ =>
+1046:       match ce!id with
+1047:       | None => O
+1076:   | Tpointer _ _ | Tarray _ _ _ | Tfunction _ _ _ | Tstruct _ _ | Tunion _ _ => AST.Tptr
+1077:   end.
+1078: 
+1092:   | Tarray _ _ _ | Tfunction _ _ _ | Tstruct _ _ | Tunion _ _ => Xptr
+1093:   end.
+1094: 
+1111:   | Tarray _ _ _ | Tfunction _ _ _ | Tstruct _ _ | Tunion _ _ => AST.Xvoid
+1112:   end.
+1113: 
+1119: Definition sizeof_composite (env: composite_env) (su: struct_or_union) (m: members) : Z :=
+1120:   match su with
+1121:   | Struct => sizeof_struct env m
+1511:   (rank_type ce (type_member m) < rank_type ce (Tunion id a))%nat.
+1512: Proof.
+1513:   intros; simpl. rewrite H0.
+FILE /home/yangfp/.opam/five/lib/coq/user-contrib/compcert/cfrontend/Csem.v
+198:       sem_cast v ty targ1 m = Some v1 -> cast_arguments m el targs vl ->
+199:       cast_arguments m (Econs (Eval v ty) el) (targ1 :: targs) (v1 :: vl).
+200: 
+257:       sem_cast v1 ty1 ty m = Some v ->
+258:       rred (Ecast (Eval v1 ty1) ty) m
+259:         E0 (Eval v ty) m
+287:       sem_cast v2 ty2 ty1 m = Some v ->
+288:       assign_loc ty1 m b ofs bf v t m' v' ->
+289:       rred (Eassign (Eloc b ofs bf ty1) (Eval v2 ty2) ty1) m
+311:       sem_cast v1 ty1 ty2 m = Some v ->
+312:       rred (Eparen (Eval v1 ty1) ty2 ty) m
+313:         E0 (Eval v ty) m
+455:   sem_cast v2 ty2 ty m = Some v2' ->
+456:   sem_cast v3 ty3 ty m = Some v3' ->
+457:   rred (Eselection (Eval v1 ty1) (Eval v2 ty2) (Eval v3 ty3) ty) m
+456:   sem_cast v3 ty3 ty m = Some v3' ->
+457:   rred (Eselection (Eval v1 ty1) (Eval v2 ty2) (Eval v3 ty3) ty) m
+458:     E0 (Eval (if b then v2' else v3') ty) m.
+768:       sem_cast v1 ty f.(fn_return) m = Some v2 ->
+769:       Mem.free_list m (blocks_of_env e) = Some m' ->
+770:       sstep (ExprState f (Eval v1 ty) (Kreturn k) e m)

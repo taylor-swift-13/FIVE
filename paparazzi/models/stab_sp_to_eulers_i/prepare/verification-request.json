@@ -1,0 +1,76 @@
+{
+  "schema": "five-verification-request/1",
+  "case_id": "paparazzi-stab-sp-to-eulers-i",
+  "entry": "stab_sp_to_eulers_i",
+  "source": "prepare/source/stab_sp_to_eulers_i.c",
+  "source_sha256": "ed9aadb687f034b443027ca9e385012028f730f7b6b662281687e008e498bf84",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "nearest ties to even"
+  },
+  "goal": "Actual downstream integer-Euler attitude-setpoint conversion from reachable per-axis PID-saturated LTP commands, relating actual returned Euler fields to total physical tilt and an explicit 45 degree reference policy.",
+  "properties": [
+    {
+      "name": "actual_warm_ltp_integer_return",
+      "scope": "The selected real original full entry, warm cached measured Euler yaw0 and LTP integer cmd x=y2858 heading0; prove a quiet original Csem execution, actual output fields/bytes and frame."
+    },
+    {
+      "name": "total_tilt_counterexample",
+      "scope": "Interpret actual Euler returned codes geometrically via acos(cos(phi) cos(theta)); establish physical tilt exceeds pi/4."
+    },
+    {
+      "name": "symbolic_sufficient_bound",
+      "scope": "Explicit sufficient bound for returned Euler angles/reference command policy, stated separately from the existing controller behavior."
+    }
+  ],
+  "model_domain": "All machine pointer arguments and all CompCert memories; retain all original source branches.",
+  "externals": [
+    {
+      "original": "orientationCalcEulers_i",
+      "actual": "orientationCalcEulers_i",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "orientationCalcEulers_f",
+      "actual": "orientationCalcEulers_f",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "int32_eulers_of_quat",
+      "actual": "int32_eulers_of_quat",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "sinf",
+      "actual": "sinf",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    },
+    {
+      "original": "cosf",
+      "actual": "cosf",
+      "redirected": false,
+      "scope": "genuine original separate-compilation external; witness must prove no call reaches it"
+    }
+  ],
+  "conditions": {
+    "proof_witness": "warm ORREP_EULER_I cache status2, yaw0, valid input and output objects",
+    "not_model_restrictions": true
+  },
+  "limitations": [
+    "Open component: cold orientation and quaternion/float conversion external definitions are not linked. No closed-domain execution-correspondence claim.",
+    "Concrete warm LTP INT witness is required to demonstrate a quiet execution independently of all external callbacks.",
+    "Actual Euler-int consumer calls this conversion; proof target is its returned attitude setpoint, not subsequent reference dynamics or achieved aircraft attitude."
+  ]
+}

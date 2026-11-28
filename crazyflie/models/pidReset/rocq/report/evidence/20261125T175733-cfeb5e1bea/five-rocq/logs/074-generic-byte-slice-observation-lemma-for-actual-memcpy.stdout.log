@@ -1,0 +1,60 @@
+
+
+Theorem loadbytes_split:
+  forall m b ofs n1 n2 bytes,
+  loadbytes m b ofs (n1 + n2) = Some bytes ->
+  n1 >= 0 -> n2 >= 0 ->
+  exists bytes1, exists bytes2,
+     loadbytes m b ofs n1 = Some bytes1
+  /\ loadbytes m b (ofs + n1) n2 = Some bytes2
+  /\ bytes = bytes1 ++ bytes2.
+Proof.
+  unfold loadbytes; intros.
+  destruct (range_perm_dec m b ofs (ofs + (n1 + n2)) Cur Readable);
+  try congruence.
+  rewrite Z2Nat.inj_add in H by lia. rewrite getN_concat in H.
+  rewrite Z2Nat.id in H by lia.
+  repeat rewrite pred_dec_true.
+  econstructor; econstructor.
+  split. reflexivity. split. reflexivity. congruence.
+  red; intros; apply r; lia.
+  red; intros; apply r; lia.
+Qed.
+
+Theorem load_rep:
+ forall ch m1 m2 b ofs v1 v2,
+  (forall z, 0 <= z < size_chunk ch -> ZMap.get (ofs + z) m1.(mem_contents)#b = ZMap.get (ofs + z) m2.(mem_contents)#b) ->
+  load ch m1 b ofs = Some v1 ->
+  load ch m2 b ofs = Some v2 ->
+  v1 = v2.
+Proof.
+  intros.
+  apply load_result in H0.
+  apply load_result in H1.
+  subst.
+  f
+Theorem loadbytes_concat:
+  forall m b ofs n1 n2 bytes1 bytes2,
+  loadbytes m b ofs n1 = Some bytes1 ->
+  loadbytes m b (ofs + n1) n2 = Some bytes2 ->
+  n1 >= 0 -> n2 >= 0 ->
+  loadbytes m b ofs (n1 + n2) = Some(bytes1 ++ bytes2).
+Proof.
+  unfold loadbytes; intros.
+  destruct (range_perm_dec m b ofs (ofs + n1) Cur Readable); try congruence.
+  destruct (range_perm_dec m b (ofs + n1) (ofs + n1 + n2) Cur Readable); try congruence.
+  rewrite pred_dec_true. rewrite Z2Nat.inj_add by lia.
+  rewrite getN_concat. rewrite Z2Nat.id by lia.
+  congruence.
+  red; intros.
+  assert (ofs0 < ofs + n1 \/ ofs0 >= ofs + n1) by lia.
+  destruct H4. apply r; lia. apply r0; lia.
+Qed.
+
+Theorem loadbytes_split:
+  forall m b ofs n1 n2 bytes,
+  loadbytes m b ofs (n1 + n2) = Some bytes ->
+  n1 >= 0 -> n2 >= 0 ->
+  exists bytes1, exists bytes2,
+     loadbytes m b ofs n1 = Some bytes1
+  /\ loadbytes m b (ofs + n1) n2 =

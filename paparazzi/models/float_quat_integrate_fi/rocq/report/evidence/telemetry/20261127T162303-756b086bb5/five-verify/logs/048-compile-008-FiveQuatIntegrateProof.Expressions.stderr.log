@@ -1,0 +1,35 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_integrate_fi/rocq/report/evidence/development/008/FiveQuatIntegrateProof/Expressions.v", line 51, characters 106-113:
+Error:
+In environment
+original : mem
+e : env
+sq, sw, qb : block
+qp : ptrofs
+wb : block
+wp : ptrofs
+m : mem
+ready : list ident
+id : ident
+rhs : expr
+v : val
+x : float32
+Q : val -> mem -> Prop
+k : cont
+L : Live original e sq sw qb qp wb wp m ready
+F : Frame original m
+IN : In id scalars
+SI : simple rhs = true
+RV : pure_rval QE.ge e m rhs = Some v
+CAST : sem_cast v (typeof rhs) tfloat m = Some (Vsingle x)
+END :
+  forall mf : mem,
+  Live original e sq sw qb qp wb wp mf (id :: ready) ->
+  Frame original mf ->
+  total QE.ge Q (State QS.f_float_quat_integrate_fi Sskip k e mf)
+b : block
+LOOK : e ! id = Some (b, tfloat)
+The term "eq_refl" has type
+ "sizeof Live.QE.ge tfloat = sizeof Live.QE.ge tfloat"
+while it is expected to have type
+ "sizeof Live.QE.ge tfloat = size_chunk ?ch".
+

@@ -1,0 +1,15 @@
+# Original-entry verification
+
+The newly introduced `stab_sp_to_eulers_i` entry has completed all three requested proof problems under the explicit inhabited symbolic warm precondition. No-error covers every reachable original Csem state; termination proves accessibility over all possible successors. The CBMC recheck independently closes all 160 original IDs, including 9 explicit assertions and 151 automatic checks, under their recorded original scopes.
+
+The model/source, x86-64 Linux little-endian target, CompCert3.17/Rocq9.2 configuration, original floating-point and NaN policy, and struct-return ABI remain pinned by the original manifest. Model SHA-256: `5250824ad3d397da8f1b541c6a5e656bc98d15e6a49441336e54229386e36d31`; execution-wrapper SHA-256: `8ba13949d16a50599c792bb43f2ef67ffe1d132161f05db6e5f491b9ee5f5582`.
+
+The original input domain is not clipped in the execution model. Verification assumes independent x,y in [-2858,2858], integer LTP input, heading0, warm Euler cache/yaw0, original table contents, typed separated objects and explicit permissions. The input precondition is separate from the theorem and has constructed witnesses for every symbolic pair. Cold/external branches remain present and outside this precondition. All-domain external callback coverage remains an explicit separate limitation.
+
+The original CBMC run uses traditional symbolic execution/bounded model checking, without contract replacement. Rechecking uses its exact raw output, all original IDs and instrumented source guards. A declaration-only export preserves every original production function body and composite definition; proof adapters evaluate actual harness expression ASTs and compose real component calls and copies. No whole-main execution through abstract CPROVER interfaces is claimed.
+
+All 160 IDs are covered using 150 distinct guard theorems. Ten deallocated-object guards reuse the same-site typed-readable-permission theorem; allocation identity (`Mem.valid_block`) alone does not exclude a freed object. The allocation-identity helper facts remain among the 162 typed certificate entries. The property ledger records this stronger proof reuse explicitly.
+
+See [no-error attempt](../no_error/attempts/001/report.md), [termination attempt](../termination/attempts/001/report.md), and [160-ID recheck attempt](../cbmc_recheck/attempts/001/report.md) for exact quantifiers, source positions, proof construction, inherited assumptions, kernel commands and reproducible checkers. Questions live under `problem/`; proofs and their reports live under `attempts/001/`. Generated obligation scaffolding under `align/model/proof/` remains model output, not the proof attempt.
+
+All proof authors used actual GPT-6.1 Sol Ultra; orchestration, provenance checking and mechanical compilation are recorded separately. [Costs](costs.json) retain original stage/attempt records and the current-request provider-event union. Time, token and memory use the same three-field-group format. Failures/timeouts are included; unobserved CPU and joint concurrent RSS are null with reasons. No shared event or run is charged twice in the aggregate.

@@ -1,0 +1,43 @@
+(match
+   match
+     atomic_eval ge e m
+       (Eassign
+          (Efield
+             (Evalof (Evar ___u (Tunion __111 noattr)) (Tunion __111 noattr))
+             ___f tfloat)
+          (Evalof (Evar ___f tfloat) tfloat) tfloat)
+   with
+   | Some (_, m') => Some (Nnormal, m')
+   | None => None
+   end
+ with
+ | Some (Nnormal, m') =>
+     match
+       pure_rval ge e m'
+         (Evalof
+            (Efield
+               (Evalof (Evar ___u (Tunion __111 noattr))
+                  (Tunion __111 noattr))
+               ___i tuint)
+            tuint)
+     with
+     | Some v =>
+         match
+           sem_cast v
+             (typeof
+                (Evalof
+                   (Efield
+                      (Evalof (Evar ___u (Tunion __111 noattr))
+                         (Tunion __111 noattr))
+                      ___i tuint)
+                   tuint))
+             tuint m'
+         with
+         | Some v' => Some (Nreturn v', m')
+         | None => None
+         end
+     | None => None
+     end
+ | Some (Nreturn v, m') => Some (Nreturn v, m')
+ | None => None
+ end = Some (Nreturn (Vint (Float32.to_bits x)), mb))

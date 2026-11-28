@@ -1,0 +1,195 @@
+File "/home/yangfp/five/paparazzi/relations/matrix_inverse_inplace/attempts/001/evidence/20261125T134459-58dccc03f4/five-rocq/evidence/development/FiveMatrixInplaceSupport/Harness.v", line 81, characters 70-72:
+Error:
+In environment
+m : mem
+src, out, ali, wd, wa, ws : block
+CASE : HarnessCase m src out ali wd wa ws
+ND : NoDup [src; out; ali; wd; wa; ws]
+PS : Packet m src input 287454020 1432778632
+PO : Packet m out zeros 2443359172 3588683528
+PA0 : Packet m ali input 422198092 1567522688
+WRD : Mem.range_perm m wd 0 16 Cur Writable
+WRA : Mem.range_perm m wa 0 16 Cur Writable
+WRS : Mem.range_perm m ws 0 16 Cur Writable
+PD0 : Pre false m out src p4 p4
+md : mem
+CALLD : Returns (Args out src p4 p4) m (Vint Int.zero) md
+PD : Post false m md out p4
+SAFED :
+  Obligations.no_error Execution.ge (Execution.entry (Args out src p4 p4) m)
+ALLD :
+  forall (v : val) (after : mem),
+  Returns (Args out src p4 p4) m v after -> v = Vint Int.zero /\ after = md
+PA1 : Pre true md ali ali p4 p4
+ma : mem
+CALLA : Returns (Args ali ali p4 p4) md (Vint Int.zero) ma
+PA : Post true md ma ali p4
+SAFEA :
+  Obligations.no_error Execution.ge (Execution.entry (Args ali ali p4 p4) md)
+ALLA :
+  forall (v : val) (after : mem),
+  Returns (Args ali ali p4 p4) md v after -> v = Vint Int.zero /\ after = ma
+CD : CopyPre ma out p4 wd
+CA : CopyPre ma ali p4 wa
+CS : CopyPre ma src p4 ws
+RD : Reads ma out p4 4 (output false)
+RA : Reads ma ali p4 4 (output true)
+RS : Reads ma src p4 4 input
+FR : PacketFrame m ma src out ali
+c1 : mem
+C1 : Copied ma c1 out p4 wd
+GUARDD :
+  forall i : Z,
+  0 <= i <= 16 ->
+  Mem.weak_valid_pointer ma out (Ptrofs.unsigned p4 + i) = true /\
+  Mem.weak_valid_pointer ma wd i = true
+WORDD :
+  forall f : Z -> float32,
+  (forall i : Z,
+   0 <= i < 4 ->
+   Mem.loadbytes ma out (Ptrofs.unsigned p4 + 4 * i) 4 =
+   Some (encode_val Mfloat32 (Vsingle (f i)))) ->
+  forall i : Z,
+  0 <= i < 4 ->
+  Mem.load Mint32 c1 wd (4 * i) = Some (Vint (Float32.to_bits (f i)))
+CA1 : CopyPre c1 ali p4 wa
+c2 : mem
+C2 : Copied c1 c2 ali p4 wa
+GUARDA :
+  forall i : Z,
+  0 <= i <= 16 ->
+  Mem.weak_valid_pointer c1 ali (Ptrofs.unsigned p4 + i) = true /\
+  Mem.weak_valid_pointer c1 wa i = true
+WORDA :
+  forall f : Z -> float32,
+  (forall i : Z,
+   0 <= i < 4 ->
+   Mem.loadbytes c1 ali (Ptrofs.unsigned p4 + 4 * i) 4 =
+   Some (encode_val Mfloat32 (Vsingle (f i)))) ->
+  forall i : Z,
+  0 <= i < 4 ->
+  Mem.load Mint32 c2 wa (4 * i) = Some (Vint (Float32.to_bits (f i)))
+CS2 : CopyPre c2 src p4 ws
+observed : mem
+C3 : Copied c2 observed src p4 ws
+GUARDS :
+  forall i : Z,
+  0 <= i <= 16 ->
+  Mem.weak_valid_pointer c2 src (Ptrofs.unsigned p4 + i) = true /\
+  Mem.weak_valid_pointer c2 ws i = true
+WORDS :
+  forall f : Z -> float32,
+  (forall i : Z,
+   0 <= i < 4 ->
+   Mem.loadbytes c2 src (Ptrofs.unsigned p4 + 4 * i) 4 =
+   Some (encode_val Mfloat32 (Vsingle (f i)))) ->
+  forall i : Z,
+  0 <= i < 4 ->
+  Mem.load Mint32 observed ws (4 * i) = Some (Vint (Float32.to_bits (f i)))
+WD1 : WordLoads c1 wd (words false)
+RA1 : Reads c1 ali p4 4 (output true)
+WA2 : WordLoads c2 wa (words true)
+RS1 : Reads c1 src p4 4 input
+RS2 : Reads c2 src p4 4 input
+WS3 : WordLoads observed ws [1073741824; 0; 0; 1082130432]
+WD3 : WordLoads observed wd (words false)
+WA3 : WordLoads observed wa (words true)
+RS3 : Reads observed src p4 4 input
+FINALFRAME : PacketFrame m observed src out ali
+VOUT : Mem.valid_block md out
+BYD : Mem.loadbytes ma out 4 16 = Some (encoded false)
+BYA : Mem.loadbytes ma ali 4 16 = Some (encoded true)
+BYD3 : Mem.loadbytes observed out 4 16 = Some (encoded false)
+BYA3 : Mem.loadbytes observed ali 4 16 = Some (encoded true)
+EQ :
+  match encoded false with
+  | _
+    :: _
+       :: _
+          :: _
+             :: _
+                :: _
+                   :: _
+                      :: _
+                         :: _
+                            :: _
+                               :: _
+                                  :: _
+                                     :: _
+                                        :: _
+                                           :: _
+                                              :: Byte
+                                                 {| Byte.intval := Z.pos p |}
+                                                 :: _ =>
+      p
+  | _ => 62%positive
+  end =
+  match encoded true with
+  | _
+    :: _
+       :: _
+          :: _
+             :: _
+                :: _
+                   :: _
+                      :: _
+                         :: _
+                            :: _
+                               :: _
+                                  :: _
+                                     :: _
+                                        :: _
+                                           :: _
+                                              :: Byte
+                                                 {| Byte.intval := Z.pos p |}
+                                                 :: _ =>
+      p
+  | _ => 62%positive
+  end
+The term "EQ" has type
+ "match encoded false with
+  | _
+    :: _
+       :: _
+          :: _
+             :: _
+                :: _
+                   :: _
+                      :: _
+                         :: _
+                            :: _
+                               :: _
+                                  :: _
+                                     :: _
+                                        :: _
+                                           :: _
+                                              :: Byte
+                                                 {| Byte.intval := Z.pos p |}
+                                                 :: _ =>
+      p
+  | _ => 62%positive
+  end =
+  match encoded true with
+  | _
+    :: _
+       :: _
+          :: _
+             :: _
+                :: _
+                   :: _
+                      :: _
+                         :: _
+                            :: _
+                               :: _
+                                  :: _
+                                     :: _
+                                        :: _
+                                           :: _
+                                              :: Byte
+                                                 {| Byte.intval := Z.pos p |}
+                                                 :: _ =>
+      p
+  | _ => 62%positive
+  end"
+while it is expected to have type "encoded false = encoded true".
+

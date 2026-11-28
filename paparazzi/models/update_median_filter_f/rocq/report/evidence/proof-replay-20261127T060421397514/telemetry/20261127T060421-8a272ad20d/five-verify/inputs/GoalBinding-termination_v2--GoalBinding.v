@@ -1,0 +1,4 @@
+Require Import FivePaparazziUpdateMedianFilterFTerminationV2.Spec.
+Require Import FivePaparazziUpdateMedianFilterFTerminationAttempt001.Proof.
+Definition goal_0 : FivePaparazziUpdateMedianFilterFTerminationV2.Spec.Goal := FivePaparazziUpdateMedianFilterFTerminationAttempt001.Proof.generated_termination_goal.
+Print Assumptions goal_0.

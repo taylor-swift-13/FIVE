@@ -1,0 +1,96 @@
+From Stdlib Require Import List ZArith.
+From compcert Require Import AST Integers Floats Values Memory.
+From FiveQuatNormalize.proof Require Import Obligations.
+Import ListNotations.
+Open Scope Z_scope.
+
+Definition ValidQuaternion (args : list val) (m : mem) : Prop :=
+  exists b ofs (qi qx qy qz : float32),
+    args = [Vptr b ofs] /\
+    Ptrofs.unsigned ofs + 16 <= Ptrofs.modulus /\
+    Mem.range_perm m b (Ptrofs.unsigned ofs) (Ptrofs.unsigned ofs + 16) Cur Writable /\
+    Mem.load Mfloat32 m b (Ptrofs.unsigned ofs) = Some (Vsingle qi) /\
+    Mem.load Mfloat32 m b (Ptrofs.unsigned ofs + 4) = Some (Vsingle qx) /\
+    Mem.load Mfloat32 m b (Ptrofs.unsigned ofs + 8) = Some (Vsingle qy) /\
+    Mem.load Mfloat32 m b (Ptrofs.unsigned ofs + 12) = Some (Vsingle qz).
+
+Definition NoError : Prop :=
+  FiveQuatNormalize.proof.Obligations.no_error_goal ValidQuaternion.
+
+453:                 continue
+454:             self.costs(costs)
+455:             for rec in self.read(costs).get('records', []):
+456:                 if rec.get('stage') != 'five-problem':
+457:                     continue
+458:                 self.require(rec.get('status') == 'recorded', 'authoring cost is not recorded')
+459:                 run_ref = rec.get('run')
+460:                 if not self.require(isinstance(run_ref, str) and bool(run_ref), 'missing actual authoring run'):
+461:                     continue
+462:                 bases = [costs.parent, self.root]
+463:                 if costs.parent.name == 'report':
+464:                     bases.append(costs.parents[2])
+465:                 paths = {(base/run_ref).resolve() for base in bases if (base/run_ref/'run.json').is_file()}
+466:                 if self.require(len(paths) == 1, f'unresolved or ambiguous authoring run: {run_ref}'):
+467:                     receipts.append((paths.pop(), rec))
+468:         accepted = False
+469:         for run_dir, rec in receipts:
+470:             run, metrics = self.read(run_dir/'run.json'), self.read(run_dir/'metrics.json')
+471:             if not self.require(run.get('skill') == 'five-problem' and run.get('status') == 'passed'
+472:                                 and run.get('run_id') and run['run_id'] == metrics.get('run_id')
+473:                                 and metrics.get('skill') == 'five-problem', 'wrong authoring run/metrics'):
+474:                 continue
+475:             products = {Path(row['source']).resolve(): row for row in run.get('result', {}).get('outputs', {}).values()
+476:                         if row.get('status') == 'present' and row.get('source')}
+477:             actual = {
+478:                 'time': {'wall_seconds':metrics.get('time',{}).get('wall_seconds'),
+479:                          'tool_cpu_seconds':metrics.get('time',{}).get('cpu_tool_seconds')},
+480:                 'memory': {'tool_peak_rss_bytes':metrics.get('memory',{}).get('peak_process_tree_rss_sampled_bytes')},
+481:                 'token': {k:metrics.get('tokens',{}).get(k+'_tokens')
+482:                           for k in ('input','output','total','cached_input','reasoning_output')},
+483:             }
+484:             if rec is not None:
+485:                 for group, values in actual.items():
+486:                     for key, value in values.items():
+487:                         recorded = rec.get(group, {}).get(key)
+488:                         # Shared sessions may leave individual numbers unallocated.
+489:                         if recorded is not None or not rec.get('shared_costs'):
+490:                             self.require(recorded == value, f'authoring cost differs from measured {group}.{key}')
+491:             else:
+492:                 keys = {'time': ('wall_seconds', 'cpu_tool_seconds'),
+493:                         'tokens': tuple(k + '_tokens' for k in actual['token']),
+494:                         'memory': ('peak_process_tree_rss_sampled_bytes',)}
+495:                 if not self.require(all(k in metrics.get(group, {}) for group in keys for k in keys[group])
+496:                                     and isinstance(actual['time']['wall_seconds'], (float, int)),
+497:                                     'missing measured authoring time, token or memory ledger'):
+498:                     continue
+499:             required = [problem/specification, report, problem/'status.json']
+500:             if not all(p in products and (run_dir/products[p]['path']).is_file() and
+501:                        hashlib.sha256((run_dir/products[p]['path']).read_bytes()).hexdigest() ==
+502:                        products[p].get('sha256') for p in required):
+503:                 continue
+504:             if not all(p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == products[p]['sha256']
+505:                        for p in required[:2]):
+506:                 continue
+507:             # The gold status pointer changes when an attempt is published;
+508:             # the originally measured pending question fields must still match.
+509:             status_file = required[-1]
+510:             initial = self.read(run_dir/products[status_file]['path'])
+511:             current = self.read(status_file)
+512:             mutable = {'status','active_attempt','goal_status'}
+513:             if (initial.get('status') == 'pending' and 'active_attempt' in initial and
+514:                 initial['active_attempt'] is None and
+515:                 {k:v for k,v in initial.items() if k not in mutable} ==
+516:                 {k:v for k,v in current.items() if k not in mutable}):
+517:                 accepted = True
+518:         self.require(accepted, 'no authoring run binds the submitted question, report and initial pending status')
+519: 
+520:     def run(self, compile_checks=False, reference=None):
+521:         if reference is None:
+522:             self.file(self.root / 'examples/README.md')
+523:             for name in ('sum2', 'sum3'):
+524:                 self.case(self.root / 'examples/models' / name)
+525:             for problem in sorted((self.root / 'examples/relations').glob('*/problem')):
+526:                 self.proof_problem(problem)
+527:         else:
+528:             try:
+529:                 self.reference(reference)

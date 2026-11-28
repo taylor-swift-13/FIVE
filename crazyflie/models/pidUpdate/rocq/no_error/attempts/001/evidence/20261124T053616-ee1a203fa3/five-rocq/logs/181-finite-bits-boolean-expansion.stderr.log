@@ -1,0 +1,29 @@
+File "/home/yangfp/five/crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FivePIDSupport/FloatClass.v", line 12, characters 35-91:
+Error: Abstracting over the term "b" leads to a term
+fun b0 : bool =>
+SpecFloat.canonical_mantissa 24 128 mx ex = b0 ->
+forall CAN0 : b0 && (ex <=? 128 - 24) = true,
+finite32 (B754_finite 24 128 s mx ex CAN0) ->
+exists a : Z,
+  0 <= a < 2139095040 /\
+  bits_of_b32 (B754_finite 24 128 s mx ex CAN0) =
+  (if Bsign 24 128 (B754_finite 24 128 s mx ex CAN0)
+   then 2147483648 + a
+   else a)
+which is ill-typed.
+Reason is: Illegal application: 
+The term "B754_finite" of type
+ "forall prec emax : Z,
+  bool ->
+  forall (m : positive) (e : Z),
+  SpecFloat.bounded prec emax m e = true -> binary_float prec emax"
+cannot be applied to the terms
+ "24" : "Z"
+ "128" : "Z"
+ "s" : "bool"
+ "mx" : "positive"
+ "ex" : "Z"
+ "CAN0" : "b0 && (ex <=? 128 - 24) = true"
+The 6th term has type "b0 && (ex <=? 128 - 24) = true"
+which should be a subtype of "SpecFloat.bounded 24 128 mx ex = true".
+

@@ -1,0 +1,45 @@
+{
+  "entry": "update_median_filter_f",
+  "source": "prepare/source/update_median_filter_f.c",
+  "signature": "float update_median_filter_f(struct MedianFilterFloat *, float)",
+  "sha256": "3a640f5ca743a635f8fa19e56b515d2c7ee76f92c5a53c3d232448f34074cda0",
+  "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+  "upstream_source": {
+    "path": "prepare/report/evidence/upstream/median_filter.h",
+    "sha256": "9f5a908c0798c9b5e81eea89e552b1da7c91d185103e3fa36142381e8f08b4a1"
+  },
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+    "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+  },
+  "preprocess_options": [],
+  "frontend_options": [],
+  "callee_closure": [
+    "get_median_filter_f",
+    "memcpy"
+  ],
+  "external_bindings": [
+    {
+      "symbol": "memcpy",
+      "original": "standard C library declared through std.h dependencies",
+      "actual_native_cbmc": "standard <string.h> declaration / native libc or CBMC builtin library; original call unchanged",
+      "actual_compcert": "retain original generated external/builtin declaration; checked shared/compcert_libc/Library.v environment available if signature matches",
+      "redirected": false,
+      "correspondence": "Exact memval/loadbytes/storebytes copy, nonoverlap, return value, trace and memory frame must be bound and proved for this case; no GCC/libc implementation equivalence assumed."
+    }
+  ],
+  "dependency_reduction": "std.h and math/pprz_algebra_int.h omitted because this float-only closure requires only uint8_t, float, memcpy; standard stdint.h/string.h declarations included explicitly. Original selected function bodies/macros/struct are unchanged.",
+  "original_signature": "static inline float update_median_filter_f(struct MedianFilterFloat *, float)",
+  "entry_linkage_normalization": "Removed only selected-entry static inline declaration qualifiers, following existing low-pass gold cases, so CompCert retains the standalone entry. No body/signature-parameter/operation/evaluation-order rewrite. Selected-function extraction; no whole-firmware linking equivalence claimed."
+}

@@ -1,0 +1,9 @@
+# CompCert source/model audit and exact proof scope
+
+The prepared source exports to the original generated Csyntax Source.v and Csem/Cexec Execution.v under FivePaparazziUpdateMedianFilterF. The model remains unrestricted over machine argument lists and CompCert memories; caller conditions constrain only the separate theorem statements. Source.v is unmodified. Current reconstruction audit passed at runs/20261127T051900-4499ad2c51/five-align; its tool CPU/RSS is already inside the measured wrapper runs/20261127T051846-3d04da3633/five-align and is not added twice. Source/preprocessed/AST/wrapper/tool/semantic-dependency hashes all matched the frozen manifest.
+
+The actual EF_external memcpy signature is retained. The direct original-Csem program proofs use the explicit Library.environment standard byte-copy environment: exact loadbytes/storebytes semantics, nonoverlap, destination return, silent trace and frame. No native libc/GCC implementation equivalence is claimed. Both original loops and both getter branches are supported by actual source-bound Csem certificates downstream.
+
+The exact current v2 no-error and all-successor termination questions are proved under rocq/. This does not turn the generated scaffolding into proof or certify every optional executable Cexec adapter. Independent Rocq recheck records were removed at the user's request; the current recheck mode is none. The original CBMC ledger remains144/144 SUCCESS. The legacy mapping file is retained only for historical primary-attempt input references and is not an active handoff output. Frozen requests and source/model artifacts are unchanged. No functional relation was requested.
+
+Actual current audit/runtime/cost receipts are appended in report/costs.json; prior failed exports and historical costs remain visible.

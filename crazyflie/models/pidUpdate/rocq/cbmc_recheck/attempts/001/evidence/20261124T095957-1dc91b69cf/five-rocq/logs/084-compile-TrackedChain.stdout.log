@@ -1,0 +1,488 @@
+CHECK_MATH
+(fp_math_guarded ge e m
+   (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat))
+CHECK_MATH
+(fp_math_guarded ge e m0
+   (Ebinop Osub
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _desired tfloat)
+         tfloat)
+      (Evalof (Evar _measured tfloat) tfloat) tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.sub (initial 0%nat) y))
+CHECK_MATH
+(fp_math_guarded ge e m1
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _kp tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _error tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE
+(finite32 (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+CHECK_MATH
+(fp_math_guarded ge e m2
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outP tfloat)
+      tfloat))
+CHECK_MATH
+(fp_binary_math_guard Oadd (Vsingle (Float32.of_bits (Int.repr 0)))
+   (Vsingle (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y))))
+CHECK_MATH
+(fp_math_guarded ge e m3
+   (Eunop Oneg
+      (Ebinop Osub (Evalof (Evar _measured tfloat) tfloat)
+         (Evalof
+            (Efield
+               (Evalof
+                  (Ederef
+                     (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                        (tptr (Tstruct __98 noattr)))
+                     (Tstruct __98 noattr))
+                  (Tstruct __98 noattr))
+               _prevMeasured tfloat)
+            tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH
+(True /\
+ True /\
+ (forall v w : val,
+  pure_rval ge e m3 (Evalof (Evar _measured tfloat) tfloat) = Some v ->
+  pure_rval ge e m3
+    (Evalof
+       (Efield
+          (Evalof
+             (Ederef
+                (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                   (tptr (Tstruct __98 noattr)))
+                (Tstruct __98 noattr))
+             (Tstruct __98 noattr))
+          _prevMeasured tfloat)
+       tfloat) =
+  Some w -> fp_binary_math_guard Osub v w))
+CHECK_MATH True
+CHECK_MATH
+(True /\
+ (forall v w : val,
+  pure_rval ge e m3 (Evalof (Evar _measured tfloat) tfloat) = Some v ->
+  pure_rval ge e m3
+    (Evalof
+       (Efield
+          (Evalof
+             (Ederef
+                (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                   (tptr (Tstruct __98 noattr)))
+                (Tstruct __98 noattr))
+             (Tstruct __98 noattr))
+          _prevMeasured tfloat)
+       tfloat) =
+  Some w -> fp_binary_math_guard Osub v w))
+CHECK_MATH True
+CHECK_MATH
+(forall v w : val,
+ pure_rval ge e m3 (Evalof (Evar _measured tfloat) tfloat) = Some v ->
+ pure_rval ge e m3
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _prevMeasured tfloat)
+      tfloat) =
+ Some w -> fp_binary_math_guard Osub v w)
+GUARD_FINITE (finite32 (Float32.sub y (initial 2%nat)))
+GUARD_FINITE (finite32 (Float32.neg (Float32.sub y (initial 2%nat))))
+CHECK_MATH
+(fp_math_guarded ge e m4
+   (Ebinop Odiv (Evalof (Evar _delta tfloat) tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _dt tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE
+(finite32 (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h) /\
+ real32 h <> 0%R)
+GUARD_FINITE
+(finite32 (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))
+GUARD_FINITE
+(finite32 (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))
+CHECK_MATH
+(fp_math_guarded ge e m6
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _kd tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _deriv tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE
+(finite32
+   (Float32.mul (initial 7%nat)
+      (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h)))
+CHECK_MATH
+(fp_math_guarded ge e m7
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outD tfloat)
+      tfloat))
+CHECK_MATH
+(fp_binary_math_guard Oadd
+   (Vsingle
+      (Float32.add (Float32.of_bits (Int.repr 0))
+         (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y))))
+   (Vsingle
+      (Float32.mul (initial 7%nat)
+         (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))))
+CHECK_MATH
+(fp_math_guarded ge e m8
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _error tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _dt tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.mul (Float32.sub (initial 0%nat) y) h))
+CHECK_MATH
+(fp_binary_math_guard Oadd
+   (Vsingle
+      (put
+         (put
+            (put (put initial 1 (Float32.sub (initial 0%nat) y)) 9
+               (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+            4 (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))
+         11
+         (Float32.mul (initial 7%nat)
+            (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))
+         3%nat))
+   (Vsingle (Float32.mul (Float32.sub (initial 0%nat) y) h)))
+GUARD_FINITE
+(finite32
+   (Float32.add (initial 3%nat)
+      (Float32.mul (Float32.sub (initial 0%nat) y) h)))
+GUARD_FINITE (finite32 (Float32.neg li))
+GUARD_FINITE (finite32 li)
+CHECK_MATH
+(fp_math_guarded ge e m9
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _integ tfloat)
+      tfloat))
+CHECK_MATH
+(fp_math_guarded ge e m9
+   (Eunop Oneg
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _iLimit tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.neg li))
+CHECK_MATH
+(fp_math_guarded ge e m9
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _iLimit tfloat)
+      tfloat))
+GUARD_FINITE
+(finite32
+   (Float32.add (initial 3%nat)
+      (Float32.mul (Float32.sub (initial 0%nat) y) h)))
+CHECK_MATH
+(fp_math_guarded ge e m10
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _ki tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _integ tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE
+(finite32
+   (Float32.mul (initial 6%nat)
+      (clip32 li
+         (Float32.add (initial 3%nat)
+            (Float32.mul (Float32.sub (initial 0%nat) y) h)))))
+CHECK_MATH
+(fp_math_guarded ge e m11
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outI tfloat)
+      tfloat))
+CHECK_MATH
+(fp_binary_math_guard Oadd
+   (Vsingle
+      (Float32.add
+         (Float32.add (Float32.of_bits (Int.repr 0))
+            (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+         (Float32.mul (initial 7%nat)
+            (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h))))
+   (Vsingle
+      (Float32.mul (initial 6%nat)
+         (clip32 li
+            (Float32.add (initial 3%nat)
+               (Float32.mul (Float32.sub (initial 0%nat) y) h))))))
+CHECK_MATH
+(fp_math_guarded ge e m12
+   (Ebinop Omul
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _kff tfloat)
+         tfloat)
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _desired tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.mul (initial 8%nat) (initial 0%nat)))
+CHECK_MATH
+(fp_math_guarded ge e m13
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outFF tfloat)
+      tfloat))
+CHECK_MATH
+(fp_binary_math_guard Oadd
+   (Vsingle
+      (Float32.add
+         (Float32.add
+            (Float32.add (Float32.of_bits (Int.repr 0))
+               (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+            (Float32.mul (initial 7%nat)
+               (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h)))
+         (Float32.mul (initial 6%nat)
+            (clip32 li
+               (Float32.add (initial 3%nat)
+                  (Float32.mul (Float32.sub (initial 0%nat) y) h))))))
+   (Vsingle (Float32.mul (initial 8%nat) (initial 0%nat))))
+GUARD_FINITE
+(finite32
+   (Float32.add
+      (Float32.add
+         (Float32.add
+            (Float32.add (Float32.of_bits (Int.repr 0))
+               (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+            (Float32.mul (initial 7%nat)
+               (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h)))
+         (Float32.mul (initial 6%nat)
+            (clip32 li
+               (Float32.add (initial 3%nat)
+                  (Float32.mul (Float32.sub (initial 0%nat) y) h)))))
+      (Float32.mul (initial 8%nat) (initial 0%nat))))
+GUARD_FINITE (finite32 (Float32.neg lu))
+GUARD_FINITE (finite32 lu)
+CHECK_MATH (fp_math_guarded ge e m14 (Evalof (Evar _output tfloat) tfloat))
+CHECK_MATH
+(fp_math_guarded ge e m14
+   (Eunop Oneg
+      (Evalof
+         (Efield
+            (Evalof
+               (Ederef
+                  (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                     (tptr (Tstruct __98 noattr)))
+                  (Tstruct __98 noattr))
+               (Tstruct __98 noattr))
+            _outputLimit tfloat)
+         tfloat)
+      tfloat))
+CHECK_MATH True
+GUARD_FINITE (finite32 (Float32.neg lu))
+CHECK_MATH
+(fp_math_guarded ge e m14
+   (Evalof
+      (Efield
+         (Evalof
+            (Ederef
+               (Evalof (Evar _pid (tptr (Tstruct __98 noattr)))
+                  (tptr (Tstruct __98 noattr)))
+               (Tstruct __98 noattr))
+            (Tstruct __98 noattr))
+         _outputLimit tfloat)
+      tfloat))
+GUARD_FINITE
+(finite32
+   (Float32.add
+      (Float32.add
+         (Float32.add
+            (Float32.add (Float32.of_bits (Int.repr 0))
+               (Float32.mul (initial 5%nat) (Float32.sub (initial 0%nat) y)))
+            (Float32.mul (initial 7%nat)
+               (Float32.div (Float32.neg (Float32.sub y (initial 2%nat))) h)))
+         (Float32.mul (initial 6%nat)
+            (clip32 li
+               (Float32.add (initial 3%nat)
+                  (Float32.mul (Float32.sub (initial 0%nat) y) h)))))
+      (Float32.mul (initial 8%nat) (initial 0%nat))))
+CHECK_MATH (fp_math_guarded ge e m15 (Evalof (Evar _measured tfloat) tfloat))
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P
+Axioms:
+ClassicalDedekindReals.sig_not_dec : forall P : Prop, {~ ~ P} + {~ P}
+ClassicalDedekindReals.sig_forall_dec :
+  forall P : nat -> Prop,
+  (forall n : nat, {P n} + {~ P n}) ->
+  {n : nat | ~ P n} + {forall n : nat, P n}
+inline_assembly_sem : string -> signature -> extcall_sem
+functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+external_functions_sem : string -> signature -> extcall_sem
+Classical_Prop.classic : forall P : Prop, P \/ ~ P

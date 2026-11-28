@@ -1,0 +1,3 @@
+# Transport getter preparation
+
+Pinned original getter/const pointer signature, struct and20-element dimension retained. Only selected static inline linkage explicitly normalized; body/evaluation order/arithmetic unchanged. Standard uint8_t declaration retained; no external calls/dependencies or functional relation. Readable initialized84-byte TransportDelay; symbolic delay_samples0..20 and write_index0..19 matching public initializer/update ranges;20 arbitrary binary32 buffer values including NaN/Inf. No added read-index safety condition. The signed remainder and uint8 conversion are preserved; no condition hides a failure. Generated model must retain every machine input/memory. Actual gpt-6.1-sol / ultra, independent live preparation boundary.

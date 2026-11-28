@@ -1,0 +1,46 @@
+File "/home/yangfp/five/paparazzi/relations/matrix_inverse_inplace/attempts/001/evidence/20261125T134459-58dccc03f4/five-rocq/evidence/development/FiveMatrixInplaceSupport/TrackedBody.v", line 65, characters 188-189:
+Error:
+In environment
+alias : bool
+e : PTree.tree (block * type)
+m : mem
+bpo, bpi, bd, bo, bi : block
+po, pi : ptrofs
+md, me, mf : mem
+EO : e ! _inv_out = Some (bpo, tptr tfloat)
+EI : e ! _mat_in = Some (bpi, tptr tfloat)
+ED : e ! _det = Some (bd, tfloat)
+EG : e ! ___builtin_fabsf = None
+LO : Mem.load Mptr m bpo 0 = Some (Vptr bo po)
+LI : Mem.load Mptr m bpi 0 = Some (Vptr bi pi)
+W : WriteRegion m bo po 4
+RD : Reads m bi pi 4 input
+LINK : link alias bo bi po pi
+OP : bo <> bpo
+OPI : bo <> bpi
+OD : bo <> bd
+ID : bi <> bd
+PD : bpo <> bd
+PID : bpi <> bd
+SD : Mem.store Mfloat32 m bd 0 (Vsingle d) = Some md
+WR : Writes md bo (Ptrofs.unsigned po) (outputs alias) me
+FREE : Mem.free_list me (blocks_of_env ge e) = Some mf
+LOD : Mem.load Mptr md bpo 0 = Some (Vptr bo po)
+LID : Mem.load Mptr md bpi 0 = Some (Vptr bi pi)
+LDD : Mem.load Mfloat32 md bd 0 = Some (Vsingle d)
+WD : WriteRegion md bo po 4
+RDD : Reads md bi pi 4 input
+DA : atomic_eval ge e m DetAssign = Some (Vsingle d, md)
+DG : atomic_math_guarded ge e m DetAssign
+P : Csem.state -> Prop
+C : MCP ge P (Returnstate (Vint Int.zero) Kstop mf)
+I : P (State f_float_mat_inv_2d Suffix Kstop e md)
+PS : Csem.state -> Prop
+CS : MCP ge PS (Returnstate (Vint Int.zero) Kstop mf)
+IS : PS (State f_float_mat_inv_2d Sskip (Kseq Suffix Kstop) e md)
+The term "I" has type "P (State f_float_mat_inv_2d Suffix Kstop e md)"
+while it is expected to have type
+ "G ge
+    (ExprState f_float_mat_inv_2d (Eval (Vint Int.zero) tint)
+       (Kifthenelse Return1 Sskip (Kseq Suffix Kstop)) e md)".
+

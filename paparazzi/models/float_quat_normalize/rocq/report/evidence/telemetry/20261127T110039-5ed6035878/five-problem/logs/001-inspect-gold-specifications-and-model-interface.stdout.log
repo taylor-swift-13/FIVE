@@ -1,0 +1,64 @@
+FILE examples/models/sum3/rocq/no_error/problem/Spec.v
+From Stdlib Require Import List.
+From compcert Require Import Values Memory Floats.
+From FiveSum3.proof Require Import Obligations.
+Import ListNotations.
+
+Definition typed_arguments (args : list val) (_ : mem) : Prop :=
+  exists a b c : float32, args = [Vsingle a; Vsingle b; Vsingle c].
+
+Definition Goal : Prop := FiveSum3.proof.Obligations.no_error_goal typed_arguments.
+
+FILE examples/models/sum3/rocq/termination/problem/Spec.v
+From FiveSum3.proof Require Import Obligations.
+From FiveSum3Proof Require Import NoErrorSpec.
+
+Definition Goal : Prop := FiveSum3.proof.Obligations.termination_goal typed_arguments.
+
+FILE examples/models/sum3/rocq/no_error/problem/status.json
+{
+  "schema": "five-proof-problem/1",
+  "status": "proved",
+  "active_attempt": "../attempts/001",
+  "specification": "Spec.v",
+  "requested_goals": [
+    "Goal"
+  ]
+}
+
+FILE paparazzi/models/float_mat_inv_2d/rocq/no_error/problem/Spec.v
+From compcert Require Import Values Memory Csem.
+From FiveShared.verification Require Import Obligations.
+From FivePprzFloatMatInv2d Require Import Execution.
+From FiveInv2Case Require Import Contract.
+Definition NoError:Prop:=forall args m,Precondition args m->no_error Execution.ge(Execution.entry args m).
+
+FILE paparazzi/models/float_mat_inv_2d/rocq/termination/problem/Spec.v
+From Stdlib Require Import List.
+From compcert Require Import Values Memory Csem.
+From FiveShared.verification Require Import Obligations.
+From FivePprzFloatMatInv2d Require Import Source Execution.
+Definition AllSuccessorsTerminate:Prop := forall args m,Acc(successor Execution.ge)(Execution.entry args m).
+
+FILE paparazzi/models/float_quat_normalize/align/model/proof/Obligations.v
+(* Generated targets only: precondition pending; both proofs pending.
+   All possible original CompCert Csem steps are covered, without a fuel bound. *)
+From Stdlib Require Import List.
+From compcert Require Import Values Memory Ctypes Csem.
+From FiveShared.verification Require Import Obligations.
+From FiveQuatNormalize Require Import Source.
+From FiveQuatNormalize.proof Require Import Precondition.
+
+Definition goal_ge : Csem.genv := Csem.globalenv FiveQuatNormalize.Source.prog.
+Definition goal_entry (args : list val) (m : mem) : Csem.state :=
+  Callstate (Ctypes.Internal FiveQuatNormalize.Source.f_float_quat_normalize) args Kstop m.
+
+(* [pre] is a bound parameter, not a global axiom or a chosen input domain. *)
+Definition no_error_goal (pre : FiveQuatNormalize.proof.Precondition.precondition_type) : Prop :=
+  forall args m, pre args m ->
+    FiveShared.verification.Obligations.no_error goal_ge (goal_entry args m).
+
+Definition termination_goal (pre : FiveQuatNormalize.proof.Precondition.precondition_type) : Prop :=
+  forall args m, pre args m ->
+    FiveShared.verification.Obligations.terminates goal_ge (goal_entry args m).
+

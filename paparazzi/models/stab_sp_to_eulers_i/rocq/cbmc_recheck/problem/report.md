@@ -1,0 +1,7 @@
+The canonical goal retains all 160 original CBMC property IDs and source locations. It includes all nine original assertion expressions, all original pointer and arithmetic guards, both entry calls, the actual hidden struct-return copies, and the complete 12-byte memcpy observation.
+
+The scope is an inhabited, typed interpretation of the unchanged original harness in the production CompCert global environment. The exact global-only lookup assertion is an explicit expression fragment; no equality with the observer's relocated global blocks or execution of its declaration-only nondeterministic/assert interfaces is assumed. Raw execution premises contain no output postconditions.
+
+All160 original IDs are proved. Fresh source compilation, independent kernel checking, all162 exact typed certificate entries and both unchanged strict validators passed. See status.json and the active attempt evidence/acceptance.json.
+
+A final lifetime audit distinguishes CompCert allocation identity from current access permissions: `Mem.valid_block` remains true after a block is freed. The ten original deallocated-object guard rows therefore reuse the already checked, stronger typed Readable access/range theorem at the identical source AST site. Their original IDs, expressions and locations are preserved. Allocation-identity facts remain auxiliary certificate entries; the 162 certificate entries are not a one-to-one list of guard predicates. Current nonempty/readable permissions, valid-pointer predicates and actual byte-copy permissions supply the lifetime claims.

@@ -1,0 +1,41 @@
+File "/home/yangfp/five/crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FivePIDSupport/BitExpressions.v", line 166, characters 28-29:
+Error:
+In environment
+f : function
+e : PTree.tree (block * type)
+original : mem
+k : cont
+id1 : positive
+b1 : block
+x : float32
+id2 : positive
+b2 : block
+y : float32
+Q : val -> mem -> Prop
+LOOK1 : e ! id1 = Some (b1, tfloat)
+LOOK2 : e ! id2 = Some (b2, tfloat)
+GLOBAL : e ! ___FLOAT_BITS = None
+END :
+  forall mf : mem,
+  OldFrame original mf ->
+  total ge Q (ExprState f (Eval (sign_compare_value x y) tint) k e mf)
+IH :
+  forall y0 : SignStage * SignStage,
+  ltof (SignStage * SignStage) pair_cost y0
+    (BeforeSign RName RName, BeforeSign RName RName) ->
+  forall (ss : SignStage * SignStage) (m : mem),
+  Mem.load Mfloat32 m b1 0 = Some (Vsingle x) ->
+  Mem.load Mfloat32 m b2 0 = Some (Vsingle y) ->
+  OldFrame original m ->
+  total ge Q
+    (ExprState f
+       (Ebinop One (sign_res id1 b1 x (fst ss)) (sign_res id2 b2 y (snd ss))
+          tint)
+       k e m)
+m : SignStage * SignStage
+LX : mem
+LY : Mem.load Mfloat32 LX b1 0 = Some (Vsingle x)
+FRAME : Mem.load Mfloat32 LX b2 0 = Some (Vsingle y)
+The term "m" has type "(SignStage * SignStage)%type"
+while it is expected to have type "mem".
+

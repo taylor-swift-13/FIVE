@@ -1,0 +1,23 @@
+{
+  "verification_method": "traditional-bounded-model-checking",
+  "entry": "main",
+  "target_entry": "float_quat_integrate_fi",
+  "inputs": "Twelve arbitrary IEEE binary32 cells, arbitrary binary32 dt; quaternion index 0..2 and rates index 0..3. Union views expose all initialized bytes with selected x86-64 representation.",
+  "alias_scope": "48-byte shared storage: quaternion offsets 0,16,32; rates offsets 0,12,24,36; covers exact/partial overlap and disjoint ranges.",
+  "checks": [
+    "bounds",
+    "pointer",
+    "signed-overflow",
+    "div-by-zero",
+    "undefined-shift",
+    "unwinding assertions",
+    "all 48 outside-output byte comparisons",
+    "two outer canaries",
+    "three concrete bit-classification witnesses"
+  ],
+  "unwind": 1,
+  "numerical_witness_scope": "Only the three concrete finite signed-zero / infinite-rate / infinite-dt instances in boundary_probes; no universal zero-dt or zero-rate identity claimed.",
+  "cbmc_recheck": {
+    "mode": "none"
+  }
+}

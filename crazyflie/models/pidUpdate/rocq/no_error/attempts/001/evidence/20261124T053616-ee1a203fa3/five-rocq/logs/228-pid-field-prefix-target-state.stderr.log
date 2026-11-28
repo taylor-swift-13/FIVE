@@ -1,0 +1,65 @@
+File "/home/yangfp/five/crazyflie/models/pidUpdate/rocq/no_error/attempts/001/evidence/checked/FivePIDSupport/Memory.v", line 166, characters 89-100:
+Error:
+In environment
+f : function
+e : PTree.tree (block * type)
+m : mem
+bp, b : block
+p : ptrofs
+j : nat
+LOOK : e ! _pid = Some (bp, pid_pointer_type)
+LOAD : Mem.load Mptr m bp 0 = Some (Vptr b p)
+J : (j < 16)%nat
+co : composite
+CO : ge ! __98 = Some co
+OFF :
+  forall j : nat,
+  (j < 16)%nat ->
+  field_offset ge (nth j field_ids _desired) (co_members co) =
+  OK (float_offset j, Full)
+PTR :
+  do_deref_loc ge PureDenotation.quiet_world pid_pointer_type m bp
+    Ptrofs.zero Full =
+  Some (PureDenotation.quiet_world, E0, Vptr b p)
+OBJ :
+  do_deref_loc ge PureDenotation.quiet_world pid_type m b p Full =
+  Some (PureDenotation.quiet_world, E0, Vptr b p)
+Unable to unify
+ "[TR ?rule E0
+     (ExprState f
+        (Eaddrof
+           (Efield
+              (Evalof (Ederef (Eval (Vptr b p) pid_pointer_type) pid_type)
+                 pid_type)
+              (nth j field_ids _desired) tfloat)
+           (tptr tfloat))
+        Kstop e m)]"
+with
+ "(fix map (l : list ((expr -> expr) * reduction)) : list transition :=
+     match l with
+     | [] => []
+     | a :: l0 => expr_final_state f Kstop e a :: map l0
+     end)
+    (map
+       (fun z : (expr -> expr) * reduction =>
+        (fun x : expr => Eaddrof (fst z x) (tptr tfloat), snd z))
+       (map
+          (fun z : (expr -> expr) * reduction =>
+           (fun x : expr =>
+            Efield (fst z x) (nth j field_ids _desired) tfloat, 
+            snd z))
+          (map
+             (fun z : (expr -> expr) * reduction =>
+              (fun x : expr => Evalof (fst z x) pid_type, snd z))
+             (map
+                (fun z : (expr -> expr) * reduction =>
+                 (fun x : expr => Ederef (fst z x) pid_type, snd z))
+                match
+                  do_deref_loc ge quiet pid_pointer_type m bp Ptrofs.zero
+                    Full
+                with
+                | Some (_, t, v) =>
+                    topred (Rred "red_rvalof" (Eval v pid_pointer_type) m t)
+                | None => stuck
+                end))))".
+

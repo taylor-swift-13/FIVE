@@ -1,0 +1,9 @@
+# Median termination attempt001
+
+Requested goal remains pending. Actual gpt-6.1-sol / ultra runtime and independent live token/time boundary are recorded. The source/model/specification and exact compiled statement snapshots are bound in inputs.json. The original model accepts all machine inputs; proof caller conditions and exact memcpy environment are in the frozen question. No functional relation or CBMC fact is assumed.
+
+Ten useful support lemmas in rocq/support/Bounds.v are compiled and independently kernel-checked: actual108-byte layout, memcpy member-region nonoverlap for size1..13, modulo/index/access bounds and decreasing arithmetic inner/outer ranks. Print Assumptions receipts are retained for layout/copy/rank helpers. These helper facts are not the original-Csem invariant preservation, all-reachable progress or all-successor accessibility proof. The actual no-error/termination source opens the requested quantified goal, exposes the missing invariant/rank lifting, then aborts; the subsequent requested-theorem check actually fails. No original goal theorem or successful GoalBinding certificate is claimed. All144 original CBMC IDs preserve their real symbolic conditions, guards and bounds; actual operation-specific Csem propositions remain un-authored and no ID is independently closed.
+
+This is remaining proof work, not an unsupported-language or external-binding blocker. The current source export/audit and existing memcpy adapter signature pass. Following the authorized one-round ordering, this safe boundary retains the real attempt so the other independent entries can be prepared/modelled before returning to this proof. No admitted proof or new axiom is added.
+
+[Actual measured attempt run](../../../../../../../runs/20261126T163151-55fd7ec343/five-verify/run.json). Costs are a subset of the verification phase; do not sum overlapping scopes.

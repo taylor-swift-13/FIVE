@@ -1,0 +1,31 @@
+File "/home/yangfp/five/paparazzi/relations/matrix_inverse_inplace/attempts/001/evidence/20261125T134459-58dccc03f4/five-rocq/evidence/development/FiveMatrixInplaceSupport/Copy.v", line 64, characters 135-141:
+Error:
+In environment
+m, mf : mem
+src : block
+p : ptrofs
+dst : block
+f : Z -> float32
+bytes : list memval
+RD : Mem.loadbytes m src (Ptrofs.unsigned p) 16 = Some bytes
+ST : Mem.storebytes m dst 0 bytes = Some mf
+BY : Mem.loadbytes mf dst 0 16 = Some bytes
+LOAD :
+  forall i : Z,
+  0 <= i < 4 ->
+  Mem.load Mfloat32 m src (Ptrofs.unsigned p + 4 * i) = Some (Vsingle (f i))
+i : Z
+I : 0 <= i < 4
+part : list memval
+PART :
+  Mem.loadbytes m src (Ptrofs.unsigned p + 4 * i) (size_chunk Mfloat32) =
+  Some part
+DECODE : Vsingle (f i) = decode_val Mfloat32 part
+EQ :
+  Mem.loadbytes m src (Ptrofs.unsigned p + 4 * i) 4 =
+  Mem.loadbytes mf dst (0 + 4 * i) 4
+DST : Mem.loadbytes mf dst (4 * i) 4 = Some part
+L : Mem.load Mint32 mf dst (4 * i) = Some (decode_val Mint32 part)
+The term "DECODE" has type "Vsingle (f i) = decode_val Mfloat32 part"
+while it is expected to have type "decode_val Mfloat32 part = Vsingle (f i)".
+

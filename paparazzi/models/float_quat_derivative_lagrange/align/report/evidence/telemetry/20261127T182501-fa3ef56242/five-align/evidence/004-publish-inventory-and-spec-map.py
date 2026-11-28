@@ -1,0 +1,12 @@
+
+from pathlib import Path
+import json,hashlib,shutil
+root=Path.cwd();c=root/'paparazzi/models/float_quat_derivative_lagrange'
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+r=json.loads((c/'cbmc/results.json').read_text());props=json.loads((c/'cbmc/properties.json').read_text())
+run=json.loads((root/r['run']/'run.json').read_text())
+m={'schema':'five-cbmc-rocq-map/1','request_sha256':sha(c/'align/request.json'),'backend_manifest_sha256':sha(c/'align/model/compcert-manifest.json'),'verification_method':'traditional-bounded-model-checking','cbmc_run':r['run'],'cbmc_command_id':r['command_id'],'cbmc_json':r['json_stdout'],'cbmc_input_sha256':{str(Path(x['source']).relative_to(root)):x['sha256']for x in run['inputs']},'cbmc_recheck':{'mode':'none'},'properties':[{'property_id':p['property'],'cbmc_status':p['status'],'scope':{'source_location':p.get('sourceLocation'),'description':p.get('description'),'input_scope':r['scope']},'rocq_goal':None,'mapping_status':'mapping-gap','proof_status':'not_requested','gaps':['Independent per-ID Rocq question deliberately not generated under mode none.']}for p in props]}
+(c/'align/spec-map.json').write_text(json.dumps(m,indent=2)+'\n')
+(c/'align/report').mkdir(exist_ok=True)
+(c/'align/report/interface-inventory.json').write_text(json.dumps({'entry':'float_quat_derivative_lagrange','internal_functions':['float_quat_derivative_lagrange','float_quat_norm','five_sqrtf'],'external_calls':[],'function_pointers':[],'volatile':[],'assembly':[],'io':[],'domain':'all raw arguments and memory','sqrt_binding':'frozen concrete five_sqrtf','full_execution_correspondence':'pending proof stage'},indent=2)+'\n')
+(c/'align/report/report.md').write_text('# Csyntax/Cexec: generated and provenance audited\n\nUnchanged prepared C and concrete software sqrt exported under FiveQuatLagrange. All raw argument lists, memory states, mixed float/double operations, nested norm call and sequential alias behavior remain. Three internal functions, no reachable external calls. Fresh source audit passed.\n\n[Source](../model/Source.v), [Execution](../model/Execution.v), [manifest](../model/compcert-manifest.json), [inventory](interface-inventory.json), [400 original property associations](../spec-map.json), [costs](costs.json). No recheck questions. Generated scaffolding is unproved; requested safety, termination and correspondence await proof. Alignment implementation issues 0, resolved 0, open 0.\n')
