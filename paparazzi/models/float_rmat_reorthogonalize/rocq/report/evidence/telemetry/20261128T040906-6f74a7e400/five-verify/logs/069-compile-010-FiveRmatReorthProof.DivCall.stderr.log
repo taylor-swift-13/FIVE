@@ -1,0 +1,35 @@
+File "/home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/rocq/report/evidence/development/010/FiveRmatReorthProof/DivCall.v", line 85, characters 33-47:
+Error:
+In environment
+ge : genv
+e : env
+m : mem
+fd : fundef
+args : list val
+Q : val -> mem -> Prop
+f : function
+k : cont
+res : float32
+CALL :
+  forall base : cont,
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total ge Q (Returnstate (Vsingle res) base mf)) ->
+  total ge Q (Callstate fd args base m)
+END :
+  forall mf : mem,
+  Frame m mf ->
+  total ge Q (ExprState f (reciprocal (Eval (Vsingle res) tfloat)) k e mf)
+v : val
+ty : type
+IM : imm_safe ge e RV (Eval v ty) m
+INV : Pending (Eval v ty)
+IH :
+  forall y : expr,
+  ltof expr atomic_rank y (Eval v ty) ->
+  Pending y -> total ge Q (ExprState f y k e m)
+Unable to unify
+ "Csem.estep ?ge (ExprState ?f (?C ?a) ?k ?e ?m) E0
+    (ExprState ?f (?C ?a') ?k ?e ?m')"
+with "Csem.estep ge (ExprState f (Eval v ty) k e m) ?t ?s'".
+

@@ -1,0 +1,38 @@
+File "/home/yangfp/five/paparazzi/models/variance_f/rocq/report/evidence/development/014/FiveVarianceProof/Loop.v", line 27, characters 12-33:
+Error:
+In environment
+old : mem
+e : env
+b : block
+p : ptrofs
+ENV : Lookups e
+ZA : ZeroArray (Vptr b p) old
+Q : val -> mem -> Prop
+f : function
+k : cont
+END :
+  forall mf : mem,
+  Context old e mf DS (rho b p N) -> total QE.ge Q (State f Sskip k e mf)
+rem : nat
+H :
+  forall m : nat,
+  (m < rem)%nat ->
+  forall (i : Z) (m0 : mem),
+  m = Z.to_nat (N - i) ->
+  0 <= i <= N ->
+  Context old e m0 DS (rho b p i) ->
+  total QE.ge Q (State f (Sfor Sskip Test Inc LoopBody) k e m0)
+i : Z
+m : mem
+REM : rem = Z.to_nat (N - i)
+B : 0 <= i <= N
+C : Context old e m DS (rho b p i)
+TEST : PureDenotation.pure_rval QE.ge e m Test = Some (Val.of_bool true)
+LT : i < N
+T : (i <? N) = true
+mb : mem
+CB : Context old e mb DS (rho b p i)
+mf : mem
+CF : Context old e mf DS (rho b p (i + 1))
+The term "mf" has type "Mem.mem'" while it is expected to have type "nat".
+

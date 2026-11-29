@@ -1,0 +1,28 @@
+File "/home/yangfp/five/paparazzi/models/float_rmat_integrate_fi/rocq/report/evidence/development/010/FiveRmatIntegrateProof/MainExpressions.v", line 60, characters 34-35:
+Error: Cannot infer this placeholder of type "mem" in
+environment:
+original : mem
+e : env
+sr, sw, sd, exp, out, rm : block
+rp : ptrofs
+omega : block
+wp : ptrofs
+dt : float32
+m : mem
+done : list nat
+i : nat
+Q : val -> mem -> Prop
+k : cont
+L : Live original e sr sw sd exp out rm rp omega wp dt m done
+I : (i < 9)%nat
+END :
+  forall mf : mem,
+  Live original e sr sw sd exp out rm rp omega wp dt mf (i :: done) ->
+  total QE.ge Q (State QS.f_float_rmat_integrate_fi Sskip k e mf)
+v : val
+x : float32
+RV : pure_rval QE.ge e m (rhs i) = Some v
+CAST : sem_cast v (typeof (rhs i)) tfloat m = Some (Vsingle x)
+mf : mem
+ST : Mem.store Mfloat32 m exp (4 * Z.of_nat i) (Vsingle x) = Some mf
+

@@ -1,0 +1,23 @@
+from pathlib import Path
+d=Path('/home/yangfp/five/paparazzi/models/float_quat_tilt_twist/rocq/support')
+names=['f_float_quat_invert','f_float_quat_vmult','f_float_quat_tilt_twist']
+p=d/'ClosureTermination.v';s=p.read_text()
+s=s.replace('if Pos.eqb b(symbol_block FiveTiltTwist.Source._float_quat_inv_comp_norm_shortest)', 'if Pos.eqb b(symbol_block FiveTiltTwist.Source._float_quat_tilt_twist) then 1000000 else\n if Pos.eqb b(symbol_block FiveTiltTwist.Source._float_quat_invert) then 10000 else\n if Pos.eqb b(symbol_block FiveTiltTwist.Source._float_quat_vmult) then 10000 else\n if Pos.eqb b(symbol_block FiveTiltTwist.Source._float_quat_inv_comp_norm_shortest)')
+s=s.replace('Source.f_float_quat_inv_comp_norm_shortest].','Source.f_float_quat_inv_comp_norm_shortest;'+ ';'.join('FiveTiltTwist.Source.'+n for n in names)+'].')
+s=s.replace('as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]','as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]]]]')
+s=s.replace('Source.f_float_quat_inv_comp_norm_shortest T.', 'Source.f_float_quat_inv_comp_norm_shortest '+' '.join('FiveTiltTwist.Source.'+n for n in names)+' T.')
+s=s.replace('Source.f_float_quat_inv_comp_norm_shortest List.', 'Source.f_float_quat_inv_comp_norm_shortest '+' '.join('FiveTiltTwist.Source.'+n for n in names)+' List.')
+s=s.replace('exists FiveTiltTwist.Source._float_quat_inv_comp_norm_shortest;', 'exists FiveTiltTwist.Source._float_quat_tilt_twist;')
+p.write_text(s)
+p=d/'Closure.v';s=p.read_text()
+s=s.replace('QS.f_float_quat_inv_comp_norm_shortest]', 'QS.f_float_quat_inv_comp_norm_shortest;'+ ';'.join('QS.'+n for n in names)+']')
+s=s.replace('([qptr;qptr;qptr],tvoid)]','([qptr;qptr;qptr],tvoid);([qptr;qptr],tvoid);([tptr(Tstruct QS._FloatVect3 noattr);qptr;tptr(Tstruct QS._FloatVect3 noattr)],tvoid)]')
+s=s.replace('as[EQ|[EQ|[EQ|[EQ|BAD]]]]','as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]')
+s=s.replace('as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]','as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]]]]')
+# previous replacement may also affect TYPES; restore exact six signatures destruct.
+s=s.replace('destruct TYPES as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]]]]', 'destruct TYPES as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]]')
+s=s.replace('QS.f_float_quat_inv_comp_norm_shortest SourceClosure.', 'QS.f_float_quat_inv_comp_norm_shortest '+' '.join('QS.'+n for n in names)+' SourceClosure.')
+s=s.replace('Callstate(Internal QS.f_float_quat_inv_comp_norm_shortest)args Kstop m','Callstate(Internal QS.f_float_quat_tilt_twist)args Kstop m')
+s=s.replace('auto 10','auto 15')
+p.write_text(s)
+print('closure extended to nine exact internal bodies')

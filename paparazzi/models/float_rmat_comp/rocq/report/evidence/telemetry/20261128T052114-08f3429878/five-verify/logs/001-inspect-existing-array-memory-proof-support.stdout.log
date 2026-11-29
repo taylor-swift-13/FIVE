@@ -1,0 +1,606 @@
+FILE Memory.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Memdata Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveRmatReorth Require Import Source Execution.
+Import ListNotations. Local Open Scope Z_scope.
+Definition base:=Ptrofs.unsigned.
+Definition offset(p:ptrofs)(i:nat):=base p+4*Z.of_nat i.
+Record Frame(m mf:mem):Prop := {
+ frame_access:forall ch b ofs perm,Mem.valid_access m ch b ofs perm->Mem.valid_access mf ch b ofs perm;
+ frame_load:forall ch b ofs,Mem.valid_access m ch b ofs Readable->Mem.load ch mf b ofs=Mem.load ch m b ofs
+}.
+Lemma frame_refl:forall m,Frame m m.
+Proof. intros;constructor;auto. Qed.
+Lemma frame_trans:forall m ma mf,Frame m ma->Frame ma mf->Frame m mf.
+Proof. intros m ma mf A B;constructor;intros;eauto using frame_access.
+ rewrite(frame_load _ _ B _ _ _ (frame_access _ _ A _ _ _ _ H));eapply frame_load;eauto.
+Qed.
+Lemma access_valid:forall m ch b z p,Mem.valid_access m ch b z p->Mem.valid_block m b.
+Proof. intros;eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[exact H|constructor]. Qed.
+
+FILE Matrix.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveGuidanceSoftwareProof Require Import LocalMemory.
+From PprzTrigRelationSupport Require Import PureEval.
+From FiveRmatReorthProof Require Import Memory.
+Import ListNotations. Local Open Scope Z_scope.
+Module QS:=FiveRmatReorth.Source.
+Module QE:=FiveRmatReorth.Execution.
+Definition mtype:=Tstruct QS._FloatRMat noattr.
+Definition mptr:=tptr mtype.
+Definition mread:=Evalof(Evar QS._rm mptr)mptr.
+Definition mfield:=Efield(Evalof(Ederef mread mtype)mtype)QS._m(tarray tfloat 9).
+Definition marray:=Evalof mfield(tarray tfloat 9).
+Definition index(i:nat):=Ebinop Oadd
+ (Ebinop Omul(Eval(Vint(Int.repr(Z.of_nat(Nat.div i 3))))tint)(Eval(Vint(Int.repr 3))tint)tint)
+ (Eval(Vint(Int.repr(Z.of_nat(Nat.modulo i 3))))tint)tint.
+Definition cell(i:nat):=Ederef(Ebinop Oadd marray(index i)(tptr tfloat))tfloat.
+Record MMemory(m:mem)(b:block)(p:ptrofs):Prop:={
+ m_bound:base p+36<=Ptrofs.modulus;
+ m_read:forall i,(i<9)%nat->exists x,Mem.load Mfloat32 m b(offset p i)=Some(Vsingle x)
+}.
+Lemma m_after_frame:forall m mf b p,Frame m mf->MMemory m b p->MMemory mf b p.
+Proof.
+ intros m mf b p F M;constructor;[exact(m_bound _ _ _ M)|].
+ intros i I;destruct(m_read _ _ _ M i I)as[x LD];exists x;rewrite(frame_load _ _ F);[exact LD|eapply Mem.load_valid_access;exact LD].
+Qed.
+Lemma m_any_single_store:forall m mf rb rp wb z x,
+ MMemory m rb rp->Mem.valid_access m Mfloat32 wb z Writable->
+ Mem.store Mfloat32 m wb z(Vsingle x)=Some mf->MMemory mf rb rp.
+Proof.
+ intros m mf rb rp wb z x MM VA ST;constructor;[exact(m_bound _ _ _ MM)|].
+ intros i I;destruct(m_read _ _ _ MM i I)as[y LD].
+ destruct(peq rb wb)as[EQ|NE].
+ - subst wb;destruct(Z.eq_dec(offset rp i)z)as[EQ|NE].
+   + exists x;rewrite EQ;erewrite Mem.load_store_same by exact ST;reflexivity.
+   + exists y;erewrite Mem.load_store_other;[exact LD|exact ST|right].
+     pose proof(proj2(Mem.load_valid_access _ _ _ _ _ LD))as A.
+     pose proof(proj2 VA)as B;destruct A as[k A];destruct B as[l B];cbn[align_chunk size_chunk]in *;lia.
+ - exists y;erewrite Mem.load_store_other;[exact LD|exact ST|left;exact NE].
+Qed.
+Lemma matrix_unsigned:forall p i,(i<9)%nat->base p+36<=Ptrofs.modulus->
+ Ptrofs.unsigned(Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)))=offset p i.
+Proof.
+ intros p i I B;assert(K:0<=4*Z.of_nat i<=32)by lia.
+ assert(U:Ptrofs.unsigned(Ptrofs.repr(4*Z.of_nat i))=4*Z.of_nat i).
+ { apply Ptrofs.unsigned_repr;change(0<=4*Z.of_nat i<=18446744073709551615);lia. }
+ unfold Ptrofs.add,offset,base;rewrite U;apply Ptrofs.unsigned_repr.
+ unfold base in B;change(Ptrofs.unsigned p+36<=18446744073709551616)in B.
+ pose proof(Ptrofs.unsigned_range p)as P;change(0<=Ptrofs.unsigned p<18446744073709551616)in P.
+ change(0<=Ptrofs.unsigned p+4*Z.of_nat i<=18446744073709551615);lia.
+Qed.
+Lemma matrix_pointer_read:forall e m bp b p,
+ e!QS._rm=Some(bp,mptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ pure_rval QE.ge e m mread=Some(Vptr b p).
+Proof. intros;eapply LocalMemory.read_scalar_local with(b:=bp)(ch:=Mint64);eauto;reflexivity. Qed.
+Lemma matrix_field_location:forall e m bp b p,
+ e!QS._rm=Some(bp,mptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ pure_lval QE.ge e m mfield=Some(b,p,Full).
+Proof.
+ intros e m bp b p LOOK LOAD.
+ assert(P:pure_rval QE.ge e m mread=Some(Vptr b p))by(eapply matrix_pointer_read;eauto).
+ assert(D:Cexec.do_deref_loc QE.ge PureEval.quiet_world mtype m b p Full=Some(PureEval.quiet_world,E0,Vptr b p)).
+ { apply Cexec.do_deref_loc_complete;[apply deref_loc_copy;reflexivity|constructor]. }
+ unfold mfield;cbn[pure_lval pure_rval];fold(pure_rval QE.ge e m).
+ rewrite P;cbn[typeof];repeat rewrite dec_eq_true;rewrite D.
+ change(Some(b,Ptrofs.add p Ptrofs.zero,Full)=Some(b,p,Full)).
+ rewrite Ptrofs.add_zero;reflexivity.
+Qed.
+Lemma matrix_array_value:forall e m bp b p,
+ e!QS._rm=Some(bp,mptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ pure_rval QE.ge e m marray=Some(Vptr b p).
+Proof.
+ intros e m bp b p LOOK LOAD;unfold marray.
+ change((match pure_lval QE.ge e m mfield with Some(b,ofs,bf)=>
+ match Cexec.do_deref_loc QE.ge PureEval.quiet_world(tarray tfloat 9)m b ofs bf with
+ |Some(_,_,v)=>Some v|None=>None end|None=>None end)=Some(Vptr b p)).
+ rewrite(matrix_field_location _ _ _ _ _ LOOK LOAD);reflexivity.
+Qed.
+Lemma matrix_cell_location:forall e m bp b p i,
+ e!QS._rm=Some(bp,mptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->(i<9)%nat->
+ pure_lval QE.ge e m(cell i)=Some(b,Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)),Full).
+Proof.
+ intros e m bp b p i LOOK LOAD I.
+ unfold cell;cbn[pure_lval pure_rval];fold(pure_rval QE.ge e m).
+ rewrite(matrix_array_value _ _ _ _ _ LOOK LOAD).
+ destruct i as[|[|[|[|[|[|[|[|[|i]]]]]]]]];try lia;reflexivity.
+Qed.
+Lemma matrix_read:forall e m bp b p i x,
+ e!QS._rm=Some(bp,mptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ (i<9)%nat->base p+36<=Ptrofs.modulus->
+ Mem.load Mfloat32 m b(offset p i)=Some(Vsingle x)->
+ pure_rval QE.ge e m(Evalof(cell i)tfloat)=Some(Vsingle x).
+Proof.
+ intros e m bp b p i x LOOK PTR I BOUND LOAD.
+ eapply LocalMemory.read_location_rvalue with(ch:=Mfloat32)(b:=b)(ofs:=Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)));try reflexivity.
+ - eapply matrix_cell_location;eauto.
+ - unfold Mem.loadv;rewrite matrix_unsigned by assumption.
+   rewrite zle_true;[exact LOAD|].
+   cbn[size_chunk];unfold offset;pose proof(Ptrofs.unsigned_range p);lia.
+Qed.
+
+FILE Init.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From PprzTrigInitSupport Require Import Control.
+From FiveRmatReorthProof Require Import Memory Matrix Locals Cells State.
+Import ListNotations. Local Open Scope Z_scope.
+Module QS:=FiveRmatReorth.Source.
+Module QE:=FiveRmatReorth.Execution.
+Theorem initialize:forall original mb mp,
+ MMemory original mb mp->
+ (forall i,(i<9)%nat->Mem.valid_access original Mfloat32 mb(offset mp i)Writable)->
+ exists e ma m bp,do_alloc_variables QE.ge empty_env original ds=(e,ma)/\
+ sem_bind_parameters QE.ge Control.quiet e ma(fn_params QS.f_float_rmat_reorthogonalize)[Vptr mb mp]=Some m/\
+ Live original e bp mb mp m[].
+Proof.
+ intros original mb mp MM WRITE.
+ destruct(allocate_vars ds original ltac:(vm_compute;repeat constructor;simpl;intuition discriminate))as[e[ma[AL[L[F ALL]]]]].
+ destruct(ALL QS._rm mptr ltac:(left;reflexivity))as[bp LOOK].
+ assert(HAS:forall k,Valid k->exists b,Binding e k b).
+ { intros[id i][[IN ZERO]|[IN I]];unfold Binding,key_type;cbn[fst snd]in *.
+   - rewrite(scalar_test id IN);apply ALL;cbn[scalars In]in IN;repeat destruct IN as[EQ|IN];try contradiction;subst id;vm_compute;auto 40.
+   - rewrite(vector_test id IN);apply ALL;cbn[vectors In]in IN;repeat destruct IN as[EQ|IN];try contradiction;subst id;vm_compute;auto 40. }
+ assert(VA:Mem.valid_access ma Mint64 bp 0 Writable).
+ { constructor;[|exists 0;lia].
+   intros z Z;eapply Mem.perm_implies;[apply(loc_free _ _ _ _ L QS._rm bp mptr LOOK);change(0<=z<8);cbn[size_chunk]in Z;lia|constructor]. }
+ destruct(Mem.valid_access_store ma Mint64 bp 0(Vptr mb mp)VA)as[m ST].
+ assert(FRESH:~Mem.valid_block original bp)by(intro VB;exact(loc_fresh _ _ _ _ L bp VB QS._rm mptr LOOK)).
+ assert(FM:Frame original m)by(eapply frame_fresh_store;eauto).
+ exists e,ma,m,bp;split;[exact AL|];split.
+ - apply sem_bind_parameters_complete;eapply bind_parameters_cons;[exact LOOK| |constructor].
+   eapply assign_loc_value with(chunk:=Mint64);try reflexivity.
+   unfold Mem.storev;rewrite Ptrofs.unsigned_zero,zle_true by(change(8<=18446744073709551616);lia);exact ST.
+ - constructor;[eapply locals_store;eauto|exact LOOK| | | |exact HAS| |].
+   + erewrite Mem.load_store_same by exact ST;reflexivity.
+   + eapply m_after_frame;eauto.
+   + intros i I;eapply frame_access;[exact FM|apply WRITE;exact I].
+   + intros k BAD;contradiction.
+   + exact(access_valid _ _ _ _ _(WRITE 0%nat ltac:(lia))).
+Qed.
+
+FILE Atomic.v
+From Stdlib Require Import Bool List Arith Lia Wellfounded.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Ctypes Cop Csyntax Csem Cexec Cstrategy Smallstep.
+From PprzTrigRelationSupport Require Import Total.
+From PprzTrigInitSupport Require Import Control.
+From FiveGuidanceAllOrder Require Import PureSyntax PureDenotation AtomicDenotation AtomicProgress.
+From FiveGuidanceSemantics Require Import WeightedTermination.
+Local Open Scope nat_scope.
+Definition atomic_rank:=expression_rank(fun _=>0%nat).
+Lemma atomic_nonvalue_progress:forall ge f a k e m v mf,
+ atomic_expr a=true->atomic_eval ge e m a=Some(v,mf)->
+ (forall w ty,a<>Eval w ty)->exists t s',Csem.step ge(ExprState f a k e m)t s'.
+Proof.
+ intros ge f a k e m v mf AT EV NV.
+ pose proof(atomic_not_stuck ge e m a v mf AT EV RV(fun x=>x)a(ctx_top RV)eq_refl)as IM.
+ inversion IM;subst.
+ - exfalso;eapply NV;reflexivity.
+ - eexists;eexists;left;eapply Csem.step_lred;eauto.
+ - eexists;eexists;left;eapply Csem.step_rred;eauto.
+ - assert(BAD:atomic_expr e0=true)by(eapply atomic_context_hole;eauto).
+   inversion H;subst;discriminate.
+Qed.
+Lemma atomic_reduction_rank:forall ge f a k e m t a' m',
+ Csem.estep ge(ExprState f a k e m)t(ExprState f a' k e m')->atomic_rank a'<atomic_rank a.
+Proof.
+ intros;inversion H;subst;unfold atomic_rank;
+ eapply context_rank_decreases;eauto using lred_rank_decreases,rred_rank_decreases.
+Qed.
+Theorem atomic_do_prefix_total:forall ge Q f e k a m v mf,
+ atomic_expr a=true->atomic_eval ge e m a=Some(v,mf)->
+ Total.total ge Q(State f Sskip k e mf)->Total.total ge Q(ExprState f a(Kdo k)e m).
+Proof.
+ intros ge Q f e k.
+ apply(well_founded_induction(well_founded_ltof _ atomic_rank)(fun a=>forall m v mf,
+ atomic_expr a=true->atomic_eval ge e m a=Some(v,mf)->
+ Total.total ge Q(State f Sskip k e mf)->Total.total ge Q(ExprState f a(Kdo k)e m))).
+ intros a IH m v mf AT EV END;destruct(Cexec.is_val a)eqn:VAL.
+ - destruct a;try discriminate VAL;cbn[atomic_eval pure_rval]in EV;inversion EV;subst;apply Control.do_value_total;exact END.
+ - apply Total.total_next.
+   + eapply atomic_nonvalue_progress;eauto;intros w ty EQ;rewrite EQ in VAL;discriminate.
+   + intros t next[ES|SS].
+     * destruct(atomic_defined_estep ge f a(Kdo k)e m t next v mf AT EV ES)as[a'[m'[NEXT[TR[AT' EV']]]]];subst next.
+       eapply IH;[unfold ltof;eapply atomic_reduction_rank;exact ES|exact AT'|exact EV'|exact END].
+     * inversion SS;subst;discriminate VAL.
+Qed.
+Print Assumptions atomic_do_prefix_total.
+
+FILE ClosureTermination.v
+From Stdlib Require Import List Bool Arith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FiveRmatReorth Require Import Source Execution.
+From FivePIDTerminationSupport Require Import TargetTermination.
+From FiveRmatReorth.proof Require Import Obligations.
+Import ListNotations.
+Local Open Scope nat_scope.
+Module T := TargetTermination.
+Definition ge := FiveRmatReorth.Execution.ge.
+Definition ast_prog:AST.program Csyntax.fundef type :=
+ {| AST.prog_defs:=FiveRmatReorth.Source.global_definitions;
+    AST.prog_public:=FiveRmatReorth.Source.public_idents;AST.prog_main:=FiveRmatReorth.Source._main |}.
+Lemma source_ast:program_of_program FiveRmatReorth.Source.prog=ast_prog.
+Proof.
+ unfold FiveRmatReorth.Source.prog,Csyntaxdefs.mkprogram,program_of_program.
+ destruct(Csyntaxdefs.build_composite_env' FiveRmatReorth.Source.composites I);reflexivity.
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,FiveRmatReorth.Execution.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Global Opaque ge FiveRmatReorth.Execution.ge.
+
+Definition symbol_block(id:ident):block :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>b|None=>1%positive end.
+Definition block_cost(b:block):nat :=
+ if Pos.eqb b(symbol_block FiveRmatReorth.Source._float_rmat_reorthogonalize) then 400000 else
+ if Pos.eqb b(symbol_block FiveRmatReorth.Source._renorm_factor) then 40000 else
+ if Pos.eqb b(symbol_block FiveRmatReorth.Source._five_sqrtf) then 10000 else 10.
+Definition symbol_cost(id:ident):nat :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>block_cost b|None=>0 end.
+Lemma symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b ->
+ symbol_cost id=block_cost b.
+Proof.
+ intros id b FIND;unfold symbol_cost;rewrite ge_base in FIND;rewrite FIND;reflexivity.
+Qed.
+Definition allowed(fd:Csyntax.fundef):Prop :=
+ exists id,In(id,Gfun fd)FiveRmatReorth.Source.global_definitions.
+Definition no_function_declarations(vars:list(ident*type)):Prop :=
+ forall id ps ret cc,~In(id,Tfunction ps ret cc)vars.
+Lemma env_set_no_functions:forall e id b ty,
+ T.env_no_functions e ->
+ (forall ps ret cc,ty<>Tfunction ps ret cc) ->
+ T.env_no_functions(PTree.set id(b,ty)e).
+Proof.
+ intros e id b ty EN NT;unfold T.env_no_functions;intros id' b' ps ret cc.
+ rewrite PTree.gsspec;destruct(peq id' id);subst.
+ - intro EQ;inversion EQ;subst;eapply NT;reflexivity.
+ - apply EN.
+Qed.
+Lemma allocation_no_functions:forall e m vars e' m',
+ alloc_variables ge e m vars e' m' ->
+ no_function_declarations vars -> T.env_no_functions e -> T.env_no_functions e'.
+Proof.
+ intros e m vars e' m' AL;induction AL;intros NF EN;auto.
+ apply IHAL.
+ - intros id' ps ret cc IN;apply(NF id' ps ret cc);right;exact IN.
+ - apply env_set_no_functions;auto.
+   intros ps ret cc EQ;subst ty;apply(NF id ps ret cc);left;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Proof. intros v fd FIND;rewrite ge_base in FIND;exact(Genv.find_funct_inversion ast_prog v FIND). Qed.
+Fixpoint internal_functions(defs:list(ident*globdef Csyntax.fundef type)):list function :=
+ match defs with []=>[] |(_,Gfun(Internal f))::rest=>f::internal_functions rest | _::rest=>internal_functions rest end.
+Lemma internal_functions_in:forall defs id f,
+ In(id,Gfun(Internal f))defs -> In f(internal_functions defs).
+Proof.
+ induction defs as [|[id0 gd]rest IH];simpl;intros id f IN;[contradiction|].
+ destruct IN as [EQ|IN].
+ - inversion EQ;subst;simpl;auto.
+ - destruct gd as [fd|gv];[destruct fd|];simpl;eauto.
+Qed.
+Lemma internal_cases:forall f,allowed(Internal f) ->
+ In f[FiveRmatReorth.Source.f_five_sqrtf;FiveRmatReorth.Source.f_renorm_factor;FiveRmatReorth.Source.f_float_rmat_reorthogonalize].
+Proof. intros f[id IN];exact(internal_functions_in _ _ _ IN). Qed.
+Ltac cases_function :=
+ intros f AL;destruct(internal_cases f AL)as[EQ|[EQ|[EQ|BAD]]];try contradiction;subst f.
+Lemma internal_body:forall f,allowed(Internal f) -> T.core_stmt(fn_body f).
+Proof.
+ cases_function;cbn[fn_body FiveRmatReorth.Source.f_five_sqrtf FiveRmatReorth.Source.f_renorm_factor FiveRmatReorth.Source.f_float_rmat_reorthogonalize T.core_stmt T.core_expr T.core_exprlist];
+ repeat split;try exact I;repeat constructor.
+Qed.
+Lemma internal_no_function_declarations:forall f,allowed(Internal f) ->
+ no_function_declarations(fn_params f++fn_vars f).
+Proof.
+ cases_function;unfold no_function_declarations;intros id ps ret cc;
+ cbn[fn_params fn_vars FiveRmatReorth.Source.f_five_sqrtf FiveRmatReorth.Source.f_renorm_factor FiveRmatReorth.Source.f_float_rmat_reorthogonalize List.app In];
+ intros BAD;repeat destruct BAD as[BAD|BAD];try contradiction;discriminate BAD.
+Qed.
+Lemma internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> T.env_no_functions e.
+Proof.
+ intros f AL m e m' A;apply(allocation_no_functions _ _ _ _ _ A).
+ - apply internal_no_function_declarations;exact AL.
+ - intros id b ps ret cc;rewrite PTree.gempty;discriminate.
+Qed.
+Definition checked_budgets:bool :=
+ forallb(fun pair=>match snd pair with
+ | Gfun fd=>Nat.ltb(T.activation_rank block_cost symbol_cost fd+2)(1+block_cost(fst pair))
+ | Gvar _=>true end)(PTree.elements(Genv.genv_defs(Genv.globalenv ast_prog))).
+Lemma budgets_checked:checked_budgets=true.
+Proof. vm_compute;reflexivity. Qed.
+Local Opaque ast_prog block_cost symbol_cost.
+Lemma call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ T.activation_rank block_cost symbol_cost fd+2<1+T.pointer_cost block_cost v.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND;destruct v;cbn[Genv.find_funct]in FIND;try discriminate.
+ destruct(Ptrofs.eq_dec i Ptrofs.zero);try discriminate.
+ apply Genv.find_funct_ptr_iff in FIND.
+ pose proof(budgets_checked)as CHECK;unfold checked_budgets in CHECK.
+ apply forallb_forall with(x:=(b,Gfun fd))in CHECK.
+ - apply Nat.ltb_lt in CHECK;exact CHECK.
+ - unfold Genv.find_def in FIND.
+   exact(@PTree.elements_correct _ (Genv.genv_defs(Genv.globalenv ast_prog)) b (Gfun fd) FIND).
+Qed.
+Theorem source_entry:forall args m,
+ T.source_state block_cost symbol_cost allowed(FiveRmatReorth.Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists FiveRmatReorth.Source._float_rmat_reorthogonalize;cbn[FiveRmatReorth.Source.global_definitions In].
+ repeat first[left;reflexivity|right].
+Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(FiveRmatReorth.Execution.entry args m).
+Proof.
+ intros;apply(T.all_successors_accessible ge block_cost symbol_cost symbol_cost_binding allowed allowed_call internal_body internal_env call_budget).
+ apply source_entry.
+Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions internal_body.
+Print Assumptions budgets_checked.
+
+
+FILE Closure.v
+From Stdlib Require Import List Bool.
+From compcert Require Import Coqlib AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Smallstep.
+From FiveRmatReorth Require Import Source Execution.
+From FiveRmatReorthProof Require Import ClosureTermination Memory.
+From FiveGuidanceSemantics Require Import SemanticsSupport SourceClosure.
+Import ListNotations.
+Module QS:=FiveRmatReorth.Source.
+Module QE:=FiveRmatReorth.Execution.
+Definition ge:=QE.ge.
+Definition allowed(fd:Csyntax.fundef):Prop:=
+ match fd with
+ | Internal f=>In f[QS.f_five_sqrtf;QS.f_renorm_factor;QS.f_float_rmat_reorthogonalize]
+ | External ef _ _ _=>executable_builtin ef=true
+ end.
+Definition budget(_:type)(_:Csyntax.fundef):Prop:=True.
+Definition SS:=SourceClosure.source_state ge allowed budget.
+Definition signatures:list(list type*type):=[([tfloat],tfloat)].
+Lemma compatible_call:forall tyargs ret,
+ In(tyargs,ret)signatures->
+ SourceClosure.valid_call ge allowed budget(Tfunction tyargs ret cc_default)ret.
+Proof.
+ intros tyargs ret TYPES vf fd tas tyres cc FIND CLASS TYPE.
+ cbn[classify_fun]in CLASS;inversion CLASS;subst tas tyres cc.
+ assert(IN:ClosureTermination.allowed fd)by(eapply ClosureTermination.allowed_call;exact FIND).
+ destruct IN as[id IN];unfold QS.global_definitions in IN.
+ repeat destruct IN as[IN|IN];try contradiction;inversion IN;subst;
+ destruct TYPES as[EQ|BAD];try contradiction;
+ inversion EQ;subst;cbn[type_of_fundef]in TYPE;try discriminate TYPE.
+ all: split;[cbn[allowed In];auto 10|exact I].
+Qed.
+Local Opaque SourceClosure.valid_call.
+Lemma internal_body:forall f,allowed(Internal f)->SourceClosure.core_stmt ge allowed budget(fn_body f).
+Proof.
+ intros f AL;destruct AL as[EQ|[EQ|[EQ|BAD]]];try contradiction;subst f;
+ cbn[fn_body QS.f_five_sqrtf QS.f_renorm_factor QS.f_float_rmat_reorthogonalize SourceClosure.core_stmt SourceClosure.core_expr SourceClosure.core_exprlist SourceClosure.nv];
+ repeat split;try reflexivity;try exact I;
+ apply compatible_call;cbn[signatures In];auto 10.
+Qed.
+Lemma external_supported:forall ef args ret cc,allowed(External ef args ret cc)->executable_builtin ef=true.
+Proof. auto. Qed.
+Theorem entry_source:forall args m,SS(QE.entry args m).
+Proof. intros;split;[cbn[allowed In];auto 10|constructor]. Qed.
+Theorem domain_preservation:forall args m,
+ QE.entry args m=Callstate(Internal QS.f_float_rmat_reorthogonalize)args Kstop m/\SS(QE.entry args m).
+Proof. intros;split;[reflexivity|apply entry_source]. Qed.
+Theorem source_step_invariant:forall s t s',SS s -> Csem.step ge s t s' -> t=E0 /\ SS s'.
+Proof. exact(SourceClosure.source_step_invariant ge allowed budget internal_body external_supported). Qed.
+Theorem one_step_correspondence:forall cb asm w s t s',SS s ->
+ ((exists rule,In(TR rule t s')(Cexec.do_step ge cb asm w s)) <-> Csem.step ge s t s').
+Proof. exact(SourceClosure.source_do_step_exact ge allowed budget internal_body external_supported). Qed.
+Definition closed_step := QE.model_step QE.no_external QE.no_external QE.quiet_world.
+Theorem source_reachable:forall args m t reached,
+ star Csem.step ge(QE.entry args m)t reached -> SS reached.
+Proof.
+ intros args m t reached PATH.
+ pose proof(entry_source args m) as INIT.
+ induction PATH;auto;apply IHPATH;exact(proj2(source_step_invariant _ _ _ INIT H)).
+Qed.
+Theorem whole_execution_correspondence:forall args m t final,
+ star closed_step tt(QE.entry args m)t final <->
+ star Csem.step ge(QE.entry args m)t final.
+Proof.
+ intros args m t final;split;intro PATH;
+ pose proof(entry_source args m) as INIT;
+ revert INIT;induction PATH;intros INV;[constructor| |constructor|].
+ - pose proof(proj1(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV)H)as STEP.
+   eapply star_step;[exact STEP|apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV STEP))|assumption].
+ - eapply star_step.
+   + apply(proj2(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV));exact H.
+   + apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV H)).
+   + assumption.
+Qed.
+Theorem invalid_operation_correspondence:forall args m t reached,
+ star Csem.step ge(QE.entry args m)t reached ->
+ (QE.source_error reached <->
+ ~QE.normal_return reached /\ nostep closed_step tt reached).
+Proof.
+ intros args m t reached PATH.
+ pose proof(source_reachable _ _ _ _ PATH)as INV.
+ unfold QE.source_error;split;intros[N STOP];split;auto;intros tr nxt STEP;apply(STOP tr nxt).
+ - apply(proj1(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV));exact STEP.
+ - apply(proj2(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV));exact STEP.
+Qed.
+Print Assumptions one_step_correspondence.
+Print Assumptions whole_execution_correspondence.
+Print Assumptions invalid_operation_correspondence.
+
+Theorem reachable_step_correspondence:forall args m t reached tr next,
+ star Csem.step QE.ge(QE.entry args m)t reached ->
+ (closed_step tt reached tr next <-> Csem.step QE.ge reached tr next).
+Proof. intros;apply one_step_correspondence;eapply source_reachable;eauto. Qed.
+Theorem normal_result_memory_correspondence:forall args m t v mf b ofs n,
+ (star closed_step tt(QE.entry args m)t(Returnstate v Kstop mf) <->
+ star Csem.step QE.ge(QE.entry args m)t(Returnstate v Kstop mf))/\
+ QE.observe_bytes mf b ofs n=Mem.loadbytes mf b ofs n.
+Proof. intros;split;[apply whole_execution_correspondence|reflexivity]. Qed.
+Print Assumptions reachable_step_correspondence.
+Print Assumptions normal_result_memory_correspondence.
+
+FILE build.py
+from pathlib import Path
+import re,json,hashlib,shutil,sys
+ROOT=next(p for p in Path(__file__).resolve().parents if (p/'scripts/five_telemetry.py').is_file())
+CASE=ROOT/'paparazzi/models/float_rmat_reorthogonalize'
+MAPPINGS={
+'FiveRmatReorth':'paparazzi/models/float_rmat_reorthogonalize/align/model',
+'FiveRmatReorthProof':'paparazzi/models/float_rmat_reorthogonalize/rocq/support',
+'FiveRmatReorthNoError':'paparazzi/models/float_rmat_reorthogonalize/rocq/no_error/problem',
+'FiveRmatReorthTermination':'paparazzi/models/float_rmat_reorthogonalize/rocq/termination/problem',
+'FiveRmatReorthNoErrorAttempt001':'paparazzi/models/float_rmat_reorthogonalize/rocq/no_error/attempts/001',
+'FiveRmatReorthTerminationAttempt001':'paparazzi/models/float_rmat_reorthogonalize/rocq/termination/attempts/001',
+'FivePIDTerminationSupport':'paparazzi/relations/pid_position_translation/attempts/002/safety',
+'FiveShared':'shared',
+'FiveGuidanceSemantics':'paparazzi/relations/guidance_mode/support/semantics',
+'FiveGuidanceAllOrder':'paparazzi/relations/guidance_mode/support/allorder',
+'FiveGuidanceSoftwareProof':'paparazzi/relations/guidance_mode/support/software',
+'FiveGuidanceEntry':'paparazzi/relations/guidance_mode/support/entry',
+'FiveGuidanceAllocation':'paparazzi/relations/guidance_mode/support/allocation',
+'FiveGhSpeed':'paparazzi/models/gh_update_ref_from_speed_sp/align/model',
+'FiveGhAccel':'paparazzi/models/gh_update_ref_from_accel_sp/align/model',
+'FivePaparazziState':'paparazzi/relations/parameter_order/support',
+'PprzTrigRelationSupport':'paparazzi/relations/trig_plain_compressed_12/support',
+'PprzTrigInitSupport':'paparazzi/relations/trig_plain_compressed_12/init_support',
+'FiveStabEulerSupport':'paparazzi/models/stab_sp_to_eulers_i/rocq/support'}
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def imports(p):
+ s=re.sub(r'\(\*.*?\*\)','',p.read_text(),flags=re.S);rows=[]
+ for prefix,names in re.findall(r'From\s+([\w.]+)\s+Require\s+(?:Import\s+|Export\s+)?([\w.\s]+?)\.',s):rows.extend(prefix+'.'+n for n in names.split())
+ s=re.sub(r'From\s+[\w.]+\s+Require\s+(?:Import\s+|Export\s+)?[\w.\s]+?\.','',s)
+ for names in re.findall(r'Require\s+(?:Import\s+|Export\s+)?([\w.\s]+?)\.(?=\s|$)',s):rows.extend(names.split())
+ return rows
+def graph(targets):
+ order=[];visiting=set();done=set()
+ def visit(q):
+  if q in done:return
+  ns=q.split('.')[0]
+  if ns not in MAPPINGS:
+   if ns.startswith(('Five','Pprz')):raise ValueError('Unknown local namespace '+q)
+   return
+  if q in visiting:raise ValueError('Cycle '+q)
+  visiting.add(q);p=ROOT/MAPPINGS[ns]/(q[len(ns)+1:].replace('.','/')+'.v')
+  if not p.is_file():raise FileNotFoundError(str(p))
+  for dep in imports(p):visit(dep)
+  visiting.remove(q);done.add(q);order.append((q,p))
+ for q in targets:visit(q)
+ return order
+def build(run,targets,tag='development',kernel=False):
+ base=CASE/'rocq/report/evidence'/tag;base.mkdir(parents=True,exist_ok=True)
+ n=len(list(base.iterdir()))+1;work=base/f'{n:03d}';work.mkdir()
+ order=graph(targets);flags=[]
+ for ns in MAPPINGS:
+  d=work/ns;d.mkdir(exist_ok=True);flags+=['-Q',str(d),ns]
+ rows=[]
+ for q,p in order:
+  dst=work/(q.replace('.','/')+'.v');dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dst)
+  rows.append({'module':q,'path':str(p.relative_to(ROOT)),'sha256':sha(p),'snapshot':str(dst.relative_to(ROOT))})
+ (work/'sources.json').write_text(json.dumps({'files':rows},indent=2)+'\n')
+ reused=[];compiled=[]
+ for row in rows:
+  if tag!='development':run.capture(ROOT/row['snapshot'],tag+'-'+work.name+'-'+row['module'],area='inputs')
+ for row in rows:
+  q=row['module'];dst=ROOT/row['snapshot'];cached=None
+  if tag=='development':
+   required={qq:sha(pp) for qq,pp in graph([q])}
+   for previous in sorted(base.iterdir(),reverse=True):
+    if previous==work or not (previous/'sources.json').exists():continue
+    oldrows=json.loads((previous/'sources.json').read_text())['files']
+    oldmap={x['module']:x for x in oldrows}
+    if all(qq in oldmap and oldmap[qq]['sha256']==hh for qq,hh in required.items()):
+     oldvo=previous/(q.replace('.','/')+'.vo')
+     if oldvo.is_file():cached=oldvo;break
+  if cached is not None:
+   shutil.copy2(cached,dst.with_suffix('.vo'));reused.append({'module':q,'cached_vo':str(cached.relative_to(ROOT)),'sha256':sha(cached)})
+  else:
+   run.command(['/home/yangfp/.opam/five/bin/rocq','compile',*flags,str(dst)],'compile-'+str(work.name)+'-'+q,timeout=240,cwd=ROOT)
+   compiled.append(q)
+ (work/'development-cache.json').write_text(json.dumps({'scope':'Development only. Final accepted checks must use a fresh non-development tag and recompile every source.','reused':reused,'compiled':compiled},indent=2)+'\n')
+ if kernel:run.command(['/home/yangfp/.opam/five/bin/rocq','check','-silent',*flags,*targets],'kernel-'+work.name,timeout=240,cwd=ROOT)
+ print(json.dumps({'build':str(work),'modules':len(rows),'targets':targets,'compiled':True}))
+ return work,flags,rows
+
+FILE checker.py
+#!/usr/bin/env python3
+from pathlib import Path
+import argparse,hashlib,json,sys,subprocess,tempfile,shutil
+import build as B
+ROOT=B.ROOT;CASE=B.CASE
+sys.path.insert(0,str(ROOT/'scripts'))
+from example_proof_gate import certificate_source
+from five_telemetry import Run
+
+def rel(p):return str(Path(p).relative_to(ROOT))
+def dump(p,o):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(o,indent=2)+'\n')
+TARGETS=[
+ {'name':'no_error','ns':'FiveRmatReorthNoErrorAttempt001','spec':'FiveRmatReorthNoError.Spec','proof':'FiveRmatReorthNoErrorAttempt001.Proof','goal':'NoError','theorem':'no_error'},
+ {'name':'termination','ns':'FiveRmatReorthTerminationAttempt001','spec':'FiveRmatReorthTermination.Spec','proof':'FiveRmatReorthTerminationAttempt001.Proof','goal':'AllSuccessorsTerminate','theorem':'all_successors_terminate'}]
+CLOSURE_NAMES=['domain_preservation','reachable_step_correspondence','whole_execution_correspondence','normal_result_memory_correspondence','invalid_operation_correspondence']
+def run_checks(run,selected):
+ modules=[t['proof']for t in selected]+['FiveRmatReorthProof.Closure']
+ work,flags,rows=B.build(run,modules,tag='checked')
+ byq={r['module']:r for r in rows}
+ certificates={}
+ for t in selected:
+  bindings=[{'requested_goal':t['goal'],'theorem':t['proof']+'.'+t['theorem'],'type':t['spec']+'.'+t['goal']}]
+  imports=[t['spec'],t['proof']]
+  cert=work/t['ns']/'GoalBinding.v';cert.write_text(certificate_source(imports,bindings))
+  run.capture(cert,'checked-'+work.name+'-certificate-'+t['ns'],area='inputs')
+  comp=run.command(['/home/yangfp/.opam/five/bin/rocq','compile',*flags,str(cert)],'checked-'+work.name+'-exact-binding-'+t['name'],timeout=240,cwd=ROOT)
+  certificates[t['name']]=(cert,bindings,imports,comp)
+ kernel=run.command(['/home/yangfp/.opam/five/bin/rocq','check','-silent',*flags,*modules,*[t['ns']+'.GoalBinding'for t in selected]],'checked-'+work.name+'-independent-kernel',timeout=600,cwd=ROOT)
+ common=[CASE/'workflow-request.json',CASE/'align/request.json',CASE/'align/model/compcert-manifest.json',CASE/'align/model/preprocessed.i',CASE/'rocq/support/checker.py',CASE/'rocq/support/build.py']
+ common+=sorted(p for p in(CASE/'prepare/source').rglob('*')if p.is_file())
+ common+=[ROOT/'scripts/example_proof_gate.py',ROOT/'scripts/compcert_gate.py']
+ for i,p in enumerate(common):run.capture(p,'checked-'+work.name+'-context-'+str(i),area='inputs')
+ for t in selected:
+  attempt=CASE/'rocq'/t['name']/'attempts/001';checker=attempt/'check.py'
+  run.capture(checker,'checked-'+work.name+'-attempt-checker-'+t['name'],area='inputs')
+  qs={q for q,p in B.graph([t['proof']])};sr=[r for r in rows if r['module']in qs]
+  deps={r['snapshot']:r['sha256']for r in sr}
+  cert,bindings,imports,comp=certificates[t['name']]
+  ev=attempt/'evidence'
+  receipt={'kind':'rocq-kernel-check','run':rel(run.folder),'command_id':kernel['id'],'theorems':[g['theorem']for g in bindings],'statement_artifacts':[byq[t['spec']]['snapshot'],byq[t['proof']]['snapshot']],'dependency_sha256':deps}
+  dump(ev/'kernel-evidence.json',receipt)
+  cr={**receipt,'theorems':[t['ns']+'.GoalBinding.goal_0'],'statement_artifacts':[rel(cert)],'dependency_sha256':{**deps,rel(cert):B.sha(cert)}}
+  dump(ev/'certificate-kernel-evidence.json',cr)
+  inputs={r['path']:{'path':r['path'],'sha256':r['sha256'],'snapshot':r['snapshot']}for r in sr}
+  for p in common+[checker]:inputs.setdefault(rel(p),{'path':rel(p),'sha256':B.sha(p)})
+  provenance={'schema':'five-proof-attempt-provenance/1','files':[{'path':p,'sha256':r['sha256']}for p,r in sorted(inputs.items())]}
+  dump(attempt/'provenance.json',provenance)
+  validation={'schema':'five-proof-validation/1','index':{'path':rel(attempt/'provenance.json'),'sha256':B.sha(attempt/'provenance.json')},'inputs':list(inputs.values()),'kernel_evidence':rel(ev/'kernel-evidence.json'),'goal_bindings':bindings,'certificate':{'path':rel(cert),'sha256':B.sha(cert),'module':t['ns']+'.GoalBinding','imports':imports,'run':rel(run.folder),'compile_command_id':comp['id'],'kernel_command_id':kernel['id'],'kernel_evidence':rel(ev/'certificate-kernel-evidence.json')}}
+  dump(ev/'goal-validation.json',validation)
+  dump(ev/'checked-build.json',{'build':rel(work),'source_index':rel(work/'sources.json'),'source_index_sha256':B.sha(work/'sources.json'),'scope':'Fresh full compilation of every local dependency; no cached objects.'})
+ qs={q for q,p in B.graph(['FiveRmatReorthProof.Closure'])}
+ sr=[r for r in rows if r['module']in qs]
+ closure={'kind':'rocq-kernel-check','run':rel(run.folder),'command_id':kernel['id'],'theorems':['FiveRmatReorthProof.Closure.'+n for n in CLOSURE_NAMES],'statement_artifacts':[byq['FiveRmatReorthProof.Closure']['snapshot']],'dependency_sha256':{r['snapshot']:r['sha256']for r in sr}}
+ dump(CASE/'rocq/report/evidence/execution-kernel-evidence.json',closure)
+ dump(work/'acceptance.json',{'proof_modules':modules,'kernel_command_id':kernel['id'],'exact_goal_bindings':{t['name']:certificates[t['name']][1]for t in selected}})
+ print('Cold compilation, exact typed goal bindings, and independent kernel check passed.')
+ return work
+
+def reproduce(selected):
+ modules=[t['proof']for t in selected]+['FiveRmatReorthProof.Closure']
+ with tempfile.TemporaryDirectory(prefix='five-quat-cold-')as tmp:
+  work=Path(tmp);flags=[]
+  for ns in B.MAPPINGS:d=work/ns;d.mkdir();flags+=['-Q',str(d),ns]
+  for q,p in B.graph(modules):
+   dst=work/(q.replace('.','/')+'.v');dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dst)
+   subprocess.run(['/home/yangfp/.opam/five/bin/rocq','compile',*flags,str(dst)],cwd=ROOT,check=True)
+  for t in selected:
+   cert=work/t['ns']/'GoalBinding.v';cert.write_text(certificate_source([t['spec'],t['proof']],[{'type':t['spec']+'.'+t['goal'],'theorem':t['proof']+'.'+t['theorem']}]))
+   subprocess.run(['/home/yangfp/.opam/five/bin/rocq','compile',*flags,str(cert)],cwd=ROOT,check=True)
+  subprocess.run(['/home/yangfp/.opam/five/bin/rocq','check','-silent',*flags,*modules,*[t['ns']+'.GoalBinding'for t in selected]],cwd=ROOT,check=True)
+def main(default=None):
+ ap=argparse.ArgumentParser();ap.add_argument('--record-run');ap.add_argument('--all',action='store_true');args=ap.parse_args()
+ selected=TARGETS if args.all or default is None else[t for t in TARGETS if t['name']==default]
+ if args.record_run:run_checks(Run(args.record_run),selected)
+ else:reproduce(selected)
+if __name__=='__main__':main()
+
+OLDER_FILES ['Slots.v', 'Expressions.v', 'ShortCircuit.v', 'Matrix.v', 'Closure.v', 'SoftwareSqrt.v', 'CallAssign.v', 'Body.v', 'Init.v', 'checker.py', 'Live.v', '__pycache__', 'Syntax.v', 'Locals.v', 'QuatMemory.v', 'build.py', 'Stores.v', 'Atomic.v', 'Calls.v', 'Conditions.v', 'ClosureTermination.v']

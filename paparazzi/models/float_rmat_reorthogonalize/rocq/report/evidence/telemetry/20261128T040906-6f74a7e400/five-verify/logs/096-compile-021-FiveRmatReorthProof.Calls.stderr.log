@@ -1,0 +1,39 @@
+File "/home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/rocq/report/evidence/development/021/FiveRmatReorthProof/Calls.v", line 50, characters 52-53:
+Error:
+In environment
+original : mem
+e : env
+bp, mb : block
+mp : ptrofs
+m : mem
+ready : list Key
+a : expr
+Q : val -> mem -> Prop
+cont : Csem.cont
+L : Live original e bp mb mp m ready
+F : Formula ready a
+END :
+  forall mf : mem,
+  Live original e bp mb mp mf (skey :: ready) ->
+  total QE.ge Q (State QS.f_float_rmat_reorthogonalize Sskip cont e mf)
+VK : Valid skey
+bn : block
+LOOK : Binding e skey bn
+SLOOK : e ! QS._s = Some (bn, tfloat)
+x : float32
+PC :
+  pure_call QE.ge e m (renorm_call a) (Internal QS.f_renorm_factor)
+    [Vsingle x] tfloat
+res : float32
+CALL :
+  forall (Q : val -> mem -> Prop) (base : Csem.cont),
+  is_call_cont base ->
+  (forall mf : mem,
+   Frame m mf -> total Renorm.QE.ge Q (Returnstate (Vsingle res) base mf)) ->
+  total Renorm.QE.ge Q
+    (Callstate (Internal Renorm.QS.f_renorm_factor) [Vsingle x] base m)
+mf : mem
+FR : Frame m mf
+The term "L" has type "Live original e bp mb mp m ready"
+while it is expected to have type "list Key".
+

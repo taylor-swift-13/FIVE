@@ -1,0 +1,76 @@
+File "/home/yangfp/five/paparazzi/models/float_rmat_integrate_fi/rocq/report/evidence/development/015/FiveRmatIntegrateProof/Copy.v", line 97, characters 18-29:
+Error:
+In environment
+original : mem
+db : block
+dp : ptrofs
+sb : block
+sp : ptrofs
+size : int64
+NE : db <> sb
+AD : (4 | base dp)
+AS : (4 | base sp)
+WR : Mem.range_perm original db (base dp) (base dp + 36) Cur Writable
+RD : Mem.range_perm original sb (base sp) (base sp + 36) Cur Readable
+Q : val -> mem -> Prop
+k : cont
+END :
+  forall mf : mem,
+  Outside original mf db ->
+  total QE.ge Q (Returnstate (Vptr db dp) (call_cont k) mf)
+e : env
+ma, m : mem
+sd, ss, sn : block
+AL : do_alloc_variables Bind.QE.ge empty_env original Copy.ds = (e, ma)
+BIND :
+  sem_bind_parameters Bind.QE.ge quiet e ma
+    (fn_params Bind.QS.f_five_memcpy36) [Vptr db dp; Vptr sb sp; Vlong size] =
+  Some m
+L : Locals original e m Copy.ds
+F : Frame original m
+ALL :
+  forall (id : ident) (ty : type),
+  In (id, ty) Copy.ds -> exists b : block, e ! id = Some (b, ty)
+LD : e ! Bind.QS._dst = Some (sd, Copy.ty1)
+LS : e ! Bind.QS._src = Some (ss, Copy.ty2)
+LN : e ! Bind.QS._size = Some (sn, Copy.ty3)
+PD : Mem.load Mint64 m sd 0 = Some (Vptr db dp)
+PS : Mem.load Mint64 m ss 0 = Some (Vptr sb sp)
+PN : Mem.load Mint64 m sn 0 = Some (Vlong size)
+OLD' : Mem.valid_block original db
+NLOCAL :
+  forall (id : positive) (b : block) (ty : type),
+  e ! id = Some (b, ty) -> b <> db
+WM : Mem.range_perm m db (base dp) (base dp + 36) Cur Writable
+RM : Mem.range_perm m sb (base sp) (base sp + 36) Cur Readable
+mm : mem
+bytes : list memval
+READ : Mem.loadbytes m sb (base sp) 36 = Some bytes
+LEN : Datatypes.length bytes = 36%nat
+ST : Mem.storebytes m db (base dp) bytes = Some mm
+ASSIGN : assign_loc QE.ge mtype m db dp Full (Vptr sb sp) E0 mm (Vptr sb sp)
+EXT : extcall_memcpy_sem 36 4 QE.ge [Vptr db dp; Vptr sb sp] m E0 Vundef mm
+BYTES : Mem.loadbytes mm db (base dp) 36 = Some bytes
+D : pure_rval QE.ge e m (read_ptr QS._dst) = Some (Vptr db dp)
+S : pure_rval QE.ge e m (read_ptr QS._src) = Some (Vptr sb sp)
+LV : pure_lval QE.ge e m copy_lhs = Some (db, dp, Full)
+RV : pure_rval QE.ge e m copy_rhs = Some (Vptr sb sp)
+LM : Locals original e mm Copy.ds
+FM : Outside original mm db
+mf : mem
+FREE : Mem.free_list mm (blocks_of_env QE.ge e) = Some mf
+LOAD :
+  forall (ch : memory_chunk) (b : block) (ofs : Z),
+  (forall (id : positive) (ty : type), e ! id = Some (b, ty) -> False) ->
+  Mem.load ch mf b ofs = Mem.load ch mm b ofs
+ACCESS :
+  forall (ch : memory_chunk) (b : block) (ofs : Z) (p : permission),
+  (forall (id : positive) (ty : type), e ! id = Some (b, ty) -> False) ->
+  Mem.valid_access mm ch b ofs p -> Mem.valid_access mf ch b ofs p
+FINAL : Outside original mf db
+PD' : Mem.load Mint64 mm sd 0 = Some (Vptr db dp)
+SIZE :
+  pure_rval QE.ge e m (Evalof (Evar QS._size tulong) tulong) =
+  Some (Vlong size)
+Unable to unify "Some Vundef" with "sem_cast (Vlong size) tulong tvoid m".
+

@@ -1,0 +1,110 @@
+  { rewrite Ptrofs.add_unsigned. rewrite Ptrofs.agree32_of_int by auto.  apply Ptrofs.unsigned_repr.
+    generalize (Ptrofs.unsigned_range i); unfold Ptrofs.max_unsigned; lia. }
+  exists v1, v2.
+Opaque Ptrofs.repr.
+  split. simpl. rewrite zle_true by lia; auto.
+  split. simpl. rewrite NV. rewrite zle_true by lia; auto.
+  auto.
+Qed.
+
+(** ** Properties related to [store] *)
+
+Theorem valid_access_store:
+  forall m1 chunk b ofs v,
+  valid_access m1 chunk b ofs Writable ->
+  { m2: mem | store chunk m1 b ofs v = Some m2 }.
+Proof.
+  intros.
+  unfold store.
+  destruct (valid_access_dec m1 chunk b ofs Writable).
+  eauto.
+  contradiction.
+Defined.
+
+Local Hint Resolve valid_access_store: mem.
+Lemma store_mem_contents:
+  mem_contents m2 = PMap.set b (setN (encode_val chunk v) ofs m1.(mem_contents)#b) m1.(mem_contents).
+Proof.
+  unfold store in STORE. destruct (valid_access_dec m1 chunk b ofs Writable); inv STORE.
+  auto.
+Qed.
+
+Theorem perm_store_1:
+  forall b' ofs' k p, perm m1 b' ofs' k p -> perm m2 b' ofs' k p.
+Proof.
+  intros.
+ unfold perm in *. rewrite store_access; auto.
+Qed.
+
+Theorem perm_store_2:
+  forall b' ofs' k p, perm m2 b' ofs' k p -> perm m1 b' ofs' k p.
+Proof.
+  intros. unfold perm in *.  rewrite store_access in H; auto.
+Qed.
+
+Local Hint Resolve perm_store_1 perm_store_2: mem.
+
+Theorem nextblock_store:
+  nextblock m2 = nextblock m1.
+Proof.
+  intros.
+  unfold store in STORE. destruct ( valid_access_dec m1 chunk b ofs Writable); inv STORE.
+  auto.
+Qed.
+
+Theorem store_valid_block_1:
+Theorem load_store_same:
+  load chunk m2 b ofs = Some (Val.load_result chunk v).
+Proof.
+  apply load_store_similar_2; auto. lia.
+Qed.
+
+Theorem load_store_other:
+  forall chunk' b' ofs',
+  b' <> b
+  \/ ofs' + size_chunk chunk' <= ofs
+  \/ ofs + size_chunk chunk <= ofs' ->
+  load chunk' m2 b' ofs' = load chunk' m1 b' ofs'.
+Proof.
+  intros. unfold load.
+  destruct (valid_access_dec m1 chunk' b' ofs' Readable).
+  rewrite pred_dec_true.
+  decEq. decEq. rewrite store_mem_contents; simpl.
+  rewrite PMap.gsspec. destruct (peq b' b). subst b'.
+  apply getN_setN_outside. rewrite encode_val_length. repeat rewrite <- size_chunk_conv.
+  intuition.
+  auto.
+  eauto with mem.
+  rewrite pred_dec_false. auto.
+  eauto with mem.
+Proof.
+  unfold valid_block; intros. rewrite nextblock_alloc.
+  apply Plt_trans_succ; auto.
+Qed.
+
+Theorem fresh_block_alloc:
+  ~(valid_block m1 b).
+Proof.
+  unfold valid_block. rewrite alloc_result. apply Plt_strict.
+Qed.
+
+Theorem valid_new_block:
+  valid_block m2 b.
+Proof.
+  unfold valid_block. rewrite alloc_result. rewrite nextblock_alloc. apply Plt_succ.
+Qed.
+
+Local Hint Resolve valid_block_alloc fresh_block_alloc valid_new_block: mem.
+
+Theorem valid_block_alloc_inv:
+  forall b', valid_block m2 b' -> b' = b \/ valid_block m1 b'.
+Proof.
+  unfold valid_block; intros.
+  rewrite nextblock_alloc in H. rewrite alloc_result.
+  exploit Plt_succ_inv; eauto. tauto.
+Qed.
+
+Theorem perm_alloc_1:
+  forall b' ofs k p, perm m1 b' ofs k p -> perm m2 b' ofs k p.
+Proof.
+  unfold perm; intros. injection ALLOC; intros. rewrite <- H1; simpl.

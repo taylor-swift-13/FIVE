@@ -1,0 +1,186 @@
+1:(* Local source-domain closure includes the original Sfor and post-increment rules.
+13:Module LoopSourceClosure.
+29: | Epostincr _ a ty => nv ty /\ nv(incrdecr_type ty) /\ core_expr a
+95:Lemma core_rred: forall a m t a' m',
+117: | Sfor init test incr body => core_stmt init /\ core_expr test /\ core_stmt incr /\ core_stmt body
+125: | core_for2: forall test incr body k,
+127:   core_cont(Kfor2 test incr body k)
+165:   destruct(core_rred _ _ _ _ _ CA H) as [TR CO];split;auto;simpl;split;auto.
+174:Lemma source_sstep: forall s t s',source_state s -> sstep ge s t s' -> t=E0 /\ source_state s'.
+181: all: try match goal with CC:core_cont(Kfor2 _ _ _ _) |- _ => inversion CC;subst;simpl;repeat split;eauto using core_cont end.
+190:Theorem source_step_invariant: forall s t s',source_state s -> Csem.step ge s t s' -> t=E0 /\ source_state s'.
+191:Proof. intros s t s' INV [ES|SS];eauto using source_estep,source_sstep. Qed.
+192:Theorem source_silent:forall s,source_state s -> silent_state ge s.
+194:Theorem source_do_step_exact:forall cb asm w s t s',source_state s ->
+198:End LoopSourceClosure.
+212:Definition SS:=LoopSourceClosure.source_state ge allowed budget.
+233: LoopSourceClosure.valid_call ge allowed budget
+243:Local Opaque LoopSourceClosure.valid_call.
+244:Lemma internal_body:forall f,allowed(Internal f)->LoopSourceClosure.core_stmt ge allowed budget(fn_body f).
+247: cbn[fn_body QS.f_variance_f QS.f_covariance_f LoopSourceClosure.core_stmt LoopSourceClosure.core_expr LoopSourceClosure.core_exprlist LoopSourceClosure.nv];
+253:Theorem entry_source:forall args m,SS(QE.entry args m).
+255:Theorem domain_preservation:forall args m,
+258:Theorem source_step_invariant:forall s t s',SS s -> Csem.step ge s t s' -> t=E0 /\ SS s'.
+259:Proof. exact(LoopSourceClosure.source_step_invariant ge allowed budget internal_body external_supported). Qed.
+260:Theorem one_step_correspondence:forall cb asm w s t s',SS s ->
+262:Proof. exact(LoopSourceClosure.source_do_step_exact ge allowed budget internal_body external_supported). Qed.
+264:Theorem source_reachable:forall args m t reached,
+271:Theorem whole_execution_correspondence:forall args m t final,
+285:Theorem invalid_operation_correspondence:forall args m t reached,
+300:Theorem reachable_step_correspondence:forall args m t reached tr next,
+304:Theorem normal_result_memory_correspondence:forall args m t v mf b ofs n,
+Proof. intros; inversion H0; subst; unfold nv in *; congruence. Qed.
+Lemma core_rred: forall a m t a' m',
+ core_expr a -> rred ge a m t a' m' -> t=E0 /\ core_expr a'.
+Proof.
+ intros a m t a' m' CO RED; inversion RED; subst; simpl in CO; unpack;
+ try contradiction; split; simpl; eauto using nv_deref_silent,nv_assign_silent;
+ try (repeat split; auto; fail).
+ - destruct b; simpl; repeat split; auto.
+ - eapply(proj1(executable_builtin_silent _ _ _ _ _ _ _ ltac:(eassumption) ltac:(eassumption))).
+Qed.
+Lemma core_callred: forall a m fd args ty,
+ core_expr a -> callred ge a m fd args ty -> allowed fd /\ call_budget ty fd /\ nv ty /\ typeof a=ty.
+Proof.
+ intros a m fd args ty CO RED; inversion RED; subst; simpl in CO; unpack;
+ destruct(H6 vf fd tyargs tyres cconv H H2 H1);repeat split;auto.
+Qed.
+
+Fixpoint core_stmt (s:statement):Prop :=
+ match s with
+ | Sskip | Sreturn None => True
+ | Sdo a | Sreturn(Some a) => core_expr a
+ | Ssequence a b => core_stmt a /\ core_stmt b
+ all: try match goal with CC:core_cont(Kseq _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kdo _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kifthenelse _ _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kfor2 _ _ _ _) |- _ => inversion CC;subst;simpl;repeat split;eauto using core_cont end.
+ all: try match goal with CC:core_cont(Kfor3 _ _ _ _) |- _ => inversion CC;subst;simpl;repeat split;eauto using core_cont end.
+ all: try match goal with CC:core_cont(Kfor4 _ _ _ _) |- _ => inversion CC;subst;simpl;repeat split;eauto using core_cont end.
+ all: try match goal with CC:core_cont(Kreturn _) |- _ => inversion CC;subst;eauto using core_call_cont end.
+ all: try match goal with CC:core_cont(Kcall _ _ _ _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont ?K |- _ => tryif is_var K then fail else (inversion CC;subst;auto) end.
+ - destruct b;auto.
+ - eapply(proj1(executable_builtin_silent _ _ _ _ _ _ _ ltac:(eapply external_supported;eauto) ltac:(eassumption))).
+Qed.
+Theorem source_step_invariant: forall s t s',source_state s -> Csem.step ge s t s' -> t=E0 /\ source_state s'.
+Proof. intros s t s' INV [ES|SS];eauto using source_estep,source_sstep. Qed.
+Theorem source_silent:forall s,source_state s -> silent_state ge s.
+Proof. intros s INV t s' STEP;exact(proj1(source_step_invariant _ _ _ INV STEP)). Qed.
+Theorem source_do_step_exact:forall cb asm w s t s',source_state s ->
+ ((exists rule, In(TR rule t s')(Cexec.do_step ge cb asm w s)) <-> Csem.step ge s t s').
+Proof. intros;apply pure_do_step_exact;eauto using source_callback_free,source_silent. Qed.
+End CLOSURE.
+End LoopSourceClosure.
+
+From compcert Require Import Csyntaxdefs Smallstep.
+From FiveVariance Require Import Source Execution.
+Import ListNotations.
+Module QS:=FiveVariance.Source.
+Module QE:=FiveVariance.Execution.
+Definition ge:=QE.ge.
+Definition allowed(fd:Csyntax.fundef):Prop:=
+ match fd with
+ | Internal f=>In f[QS.f_variance_f;QS.f_covariance_f]
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,QE.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd ->
+ exists id,In(id,Gfun fd)QS.global_definitions.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND.
+ exact(Genv.find_funct_inversion ast_prog v FIND).
+Qed.
+Lemma compatible_call:
+ LoopSourceClosure.valid_call ge allowed budget
+ (Tfunction [tptr tfloat;tptr tfloat;tuint] tfloat cc_default) tfloat.
+Proof.
+ intros vf fd tas tyres cc FIND CLASS TYPE.
+ cbn[classify_fun]in CLASS;inversion CLASS;subst tas tyres cc.
+ destruct(allowed_call _ _ FIND)as[id IN];unfold QS.global_definitions in IN.
+ repeat destruct IN as[IN|IN];try contradiction;inversion IN;subst;
+ cbn[type_of_fundef]in TYPE;try discriminate TYPE.
+ all: split;[cbn[allowed In];auto 10|exact I].
+Qed.
+Local Opaque LoopSourceClosure.valid_call.
+Lemma internal_body:forall f,allowed(Internal f)->LoopSourceClosure.core_stmt ge allowed budget(fn_body f).
+Proof.
+ intros f AL;destruct AL as[EQ|[EQ|BAD]];try contradiction;subst f;
+ cbn[fn_body QS.f_variance_f QS.f_covariance_f LoopSourceClosure.core_stmt LoopSourceClosure.core_expr LoopSourceClosure.core_exprlist LoopSourceClosure.nv];
+ repeat split;try reflexivity;try exact I;
+ apply compatible_call.
+Qed.
+Lemma external_supported:forall ef args ret cc,allowed(External ef args ret cc)->executable_builtin ef=true.
+Proof. auto. Qed.
+Theorem entry_source:forall args m,SS(QE.entry args m).
+Proof. intros;split;[cbn[allowed In];auto 10|constructor]. Qed.
+Theorem domain_preservation:forall args m,
+ QE.entry args m=Callstate(Internal QS.f_variance_f)args Kstop m/\SS(QE.entry args m).
+Proof. intros;split;[reflexivity|apply entry_source]. Qed.
+Theorem source_step_invariant:forall s t s',SS s -> Csem.step ge s t s' -> t=E0 /\ SS s'.
+Proof. exact(LoopSourceClosure.source_step_invariant ge allowed budget internal_body external_supported). Qed.
+Theorem one_step_correspondence:forall cb asm w s t s',SS s ->
+ ((exists rule,In(TR rule t s')(Cexec.do_step ge cb asm w s)) <-> Csem.step ge s t s').
+Proof. exact(LoopSourceClosure.source_do_step_exact ge allowed budget internal_body external_supported). Qed.
+Definition closed_step := QE.model_step QE.no_external QE.no_external QE.quiet_world.
+Theorem source_reachable:forall args m t reached,
+ star Csem.step ge(QE.entry args m)t reached -> SS reached.
+Proof.
+ intros args m t reached PATH.
+ pose proof(entry_source args m) as INIT.
+ induction PATH;auto;apply IHPATH;exact(proj2(source_step_invariant _ _ _ INIT H)).
+Qed.
+Theorem whole_execution_correspondence:forall args m t final,
+ star closed_step tt(QE.entry args m)t final <->
+ star Csem.step ge(QE.entry args m)t final.
+Proof.
+ intros args m t final;split;intro PATH;
+ pose proof(entry_source args m) as INIT;
+ revert INIT;induction PATH;intros INV;[constructor| |constructor|].
+ - pose proof(proj1(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV)H)as STEP.
+   eapply star_step;[exact STEP|apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV STEP))|assumption].
+ - eapply star_step.
+   + apply(proj2(one_step_correspondence QE.no_external QE.no_external QE.quiet_world _ _ _ INV));exact H.
+   + apply IHPATH;exact(proj2(source_step_invariant _ _ _ INV H)).
+   + assumption.
+Qed.
+Theorem invalid_operation_correspondence:forall args m t reached,
+ star Csem.step ge(QE.entry args m)t reached ->
+ (QE.source_error reached <->
+ ~QE.normal_return reached /\ nostep closed_step tt reached).
+Proof.
+ intros args m t reached PATH.
+338:    def finish(self, verdict, summary, required_roles, missing=None):
+339-        if verdict not in {'passed','failed','timeout','blocked','interrupted'}:
+340-            raise ValueError('Invalid verification verdict')
+341-        metadata = self.read('run.json')
+342-        boundary=metadata.get('codex_usage_boundary')
+343-        if boundary and not boundary.get('after'):
+344-            try:
+345-                from codex_usage import snapshot, receipt
+346-                import tempfile
+347-                boundary['after']=snapshot(boundary['session_file'])
+348-                metadata['codex_usage_boundary']=boundary
+349-                dump(self.folder/'run.json',metadata)
+350-                usage=receipt(boundary['session_file'],boundary['before'],boundary['after'])
+351-                with tempfile.TemporaryDirectory(prefix='five-token-receipt-') as temporary:
+352-                    usage_file=Path(temporary)/'usage.json'
+353-                    dump(usage_file,usage)
+354-                    self.import_tokens(usage_file)
+355-                metadata=self.read('run.json')
+356-            except Exception as usage_error:
+357-                metadata=self.read('run.json')
+358-                metadata['tokens']={'status':'unavailable','source':{'kind':'codex-session-event','reference':boundary['session_file']},'events':[],'reason':str(usage_error)}
+359-                metadata['usage_capture_error']=str(usage_error)
+360-                dump(self.folder/'run.json',metadata)
+361-        metadata.update({'status':verdict,'finished_at':utc(),'finish_epoch':time.time()})
+362-        dump(self.folder/'run.json',metadata)
+363-        roles = {}
+364-        for role, path in required_roles.items():
+365-            try:
+366-                roles[role] = {'status':'present',**self.capture(path,role)}
+367-            except FileNotFoundError:
+368-                roles[role] = {'status':'missing','reason':(missing or {}).get(role,'Not produced; inspect command failure logs')}

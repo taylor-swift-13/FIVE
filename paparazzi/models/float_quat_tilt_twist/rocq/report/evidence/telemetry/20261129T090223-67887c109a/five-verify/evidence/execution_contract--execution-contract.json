@@ -1,0 +1,133 @@
+{
+  "purpose": "execution-translation",
+  "status": "proved",
+  "execution_backend": "compcert-csyntax-cexec",
+  "request_sha256": "7cb8a5da5a4902b2620504f56f1ad908dc91bf8cc8dc7170d0d0d4493bd62ad9",
+  "backend_manifest_sha256": "636f69c35615f8ae06090966ce7ba56d91ce0401cb1b95d25092e25ea910ad65",
+  "execution_domain": "Every machine argument list and CompCert memory; no proof/harness precondition restricts the model.",
+  "domain_restrictions": [],
+  "execution_entry": {
+    "module": "FiveTiltTwist.Execution",
+    "symbol": "entry",
+    "source": "paparazzi/models/float_quat_tilt_twist/align/model/Execution.v",
+    "sha256": "1f1596f319d7dadf76ba0d2422add6c0b3e51783b26a0b4560cf958877d13133"
+  },
+  "source_semantics": {
+    "id": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "target": {
+      "semantics": "CompCert Csem/Cexec",
+      "version": "3.17",
+      "arch": "x86",
+      "model": "64",
+      "abi": "standard",
+      "bitsize": 64,
+      "system": "linux",
+      "endianness": "little",
+      "float32": "IEEE754 binary32",
+      "rounding": "round-to-nearest-ties-to-even",
+      "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+      "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+    },
+    "source_sha256": {
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/COPYING.upstream": "1ca3e8f71b7de618968e7ea9fe47822d9e704dc476aef8544033abedec355225",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/bindings.json": "b0f903bd2ca687686f7cbeac759e7348e0d442429f23fb41586390427a24b570",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/five_sqrtf.c": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/float.h": "05753fdb9a5dea118763427e08e893a83b02baac658c890b9ab063dcf603e793",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/float_quat_tilt_twist.c": "a73fc9dd9af95fc30f28a1ed43dedb93a532de625187ae0ea5fc8c3fbd9a4abb",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/quat_types.h": "d4aa5f734abcb2b4885ed171a50bebeeb7b77796bcdaf89c59c19d0697c82a70",
+      "paparazzi/models/float_quat_tilt_twist/prepare/source/stdint.h": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817",
+      "paparazzi/models/float_quat_tilt_twist/align/model/Source.v": "afe17a0b813608266bcc407447a008fb0201eb7c0536e23fa96e516514aa90dd",
+      "paparazzi/models/float_quat_tilt_twist/align/model/Execution.v": "1f1596f319d7dadf76ba0d2422add6c0b3e51783b26a0b4560cf958877d13133"
+    }
+  },
+  "obligations": [
+    {
+      "id": "domain-preservation",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.domain_preservation",
+      "coverage": "Unchanged original Internal entry for every argument list and CompCert memory; no proof precondition clips the model.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "floating-point-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.reachable_step_correspondence",
+      "coverage": "Exact reachable raw Cexec/Csem successor equivalence preserves all binary64/binary32 operations, casts, NaN/Inf/signed-zero cases and evaluation orders.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "machine-integer-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.reachable_step_correspondence",
+      "coverage": "Exact raw successor equivalence preserves machine pointer/offset and cast operations under the fixed target.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "memory-access-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.reachable_step_correspondence",
+      "coverage": "Original block/offset, permissions, initialized/uninitialized bytes, actual writes, local allocations and lifetimes are identical at every matched successor.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "control-and-exhaustion-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.whole_execution_correspondence",
+      "coverage": "All finite executions and all original successor choices coincide without a fuel bound.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "normal-result-and-memory-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.normal_result_memory_correspondence",
+      "coverage": "Normal return state and entire actual final memory coincide; observe_bytes is exactly Mem.loadbytes for arbitrary block/offset/length.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "invalid-operation-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.invalid_operation_correspondence",
+      "coverage": "Original nonreturning nostep states coincide with executable errors; actual failing write prefixes remain in the same state.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "whole-execution-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveTiltTwistProof.Closure.whole_execution_correspondence",
+      "coverage": "All finite traces over unrestricted raw inputs/memory coincide; exact one-step equivalence preserves every edge of any execution.",
+      "evidence": [
+        "paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    }
+  ],
+  "alignment_issues": [],
+  "external_library_bindings": {},
+  "external_environment": "Nine internal functions: tilt_twist calls invert, vmult, normalize and inv_comp_norm_shortest; the latter calls inv_comp, wrap_shortest and normalize; normalize calls norm and concrete five_sqrtf. No runtime external callback, function pointer, volatile access, assembly or I/O.",
+  "trusted_boundary": "Recorded CompCert frontend/target and inherited CompCert/Flocq/Stdlib assumptions. The frozen concrete five_sqrtf C binding is shared by both backends. No original-firmware libm equivalence, correctly-rounded sqrt, geometric tilt/twist decomposition, singular-case accuracy, complete firmware or native-hardware claim.",
+  "cbmc_recheck": {
+    "mode": "none"
+  }
+}

@@ -1,0 +1,229 @@
+SCRIPT paparazzi/models/float_rmat_reorthogonalize/cbmc/report/evidence/telemetry/20261128T040644-346ad71c62/five-cbmc/evidence/001-freeze-in-place-matrix-byte-frame-harness.py
+
+from pathlib import Path
+import json
+c=Path('paparazzi/models/float_rmat_reorthogonalize');d=c/'cbmc';d.mkdir()
+s='#include <string.h>\n#include "../prepare/source/float_rmat_reorthogonalize.c"\nextern float nondet_float(void);\nextern unsigned nondet_uint(void);\nvoid main(void){\n struct{unsigned pre;union{struct FloatRMat rm[2];float flat[18];}data;unsigned post;}s;\n s.pre=0x1234abcdu;s.post=0xabcd1234u;\n'
+for i in range(18):s+=f' s.data.flat[{i}]=nondet_float();\n'
+s+=' unsigned mi=nondet_uint();__CPROVER_assume(mi<2);\n unsigned char before[sizeof s.data];memcpy(before,&s.data,sizeof s.data);\n float err=float_rmat_reorthogonalize(&s.data.rm[mi]);(void)err;\n __CPROVER_assert(s.pre==0x1234abcdu,"prefix canary preserved");\n __CPROVER_assert(s.post==0xabcd1234u,"suffix canary preserved");\n'
+for i in range(72):s+=f' if({i}u<36u*mi || {i}u>=36u*mi+36u)__CPROVER_assert(((unsigned char*)&s.data)[{i}]==before[{i}],"outside-matrix byte {i} unchanged");\n'
+s+='}\n';(d/'harness.c').write_text(s)
+(d/'request.json').write_text(json.dumps({'verification_method':'traditional-bounded-model-checking','entry':'main','target_entry':'float_rmat_reorthogonalize','inputs':'18 unrestricted binary32 cells, one of two in-place 36-byte matrix positions. No finite-only or orthogonality premise.','checks':['bounds','pointer','signed-overflow','div-by-zero','undefined-shift','unwinding assertions','72 outside-output byte assertions','two canaries'],'unwind':1,'numerical_scope':'Safety and exact byte frame only, without an orthogonality improvement/error-bound theorem.','cbmc_recheck':{'mode':'none'}},indent=2)+'\n')
+
+SCRIPT paparazzi/models/float_rmat_reorthogonalize/cbmc/report/evidence/telemetry/20261128T040644-346ad71c62/five-cbmc/evidence/003-publish-original-property-ledger.py
+
+from pathlib import Path
+import json
+root=Path.cwd();c=root/'paparazzi/models/float_rmat_reorthogonalize';run=Path(json.loads(Path('/tmp/five-reorth-state.json').read_text())['runs']['five-cbmc']);meta=json.loads((run/'run.json').read_text())
+cmd=next(x for x in meta['commands']if x['id'].endswith('traditional-bmc-in-place-matrix'))
+props=[p for b in json.loads((run/cmd['stdout']).read_text())for p in b.get('result',[])];assert props and all(p['status']=='SUCCESS'for p in props)
+(c/'cbmc/properties.json').write_text(json.dumps(props,indent=2)+'\n')
+(c/'cbmc/results.json').write_text(json.dumps({'status':'passed','verification_method':'traditional-bounded-model-checking','run':str(run.relative_to(root)),'command_id':cmd['id'],'json_stdout':str((run/cmd['stdout']).relative_to(root)),'property_count':len(props),'success':len(props),'failure':0,'unknown':0,'counterexamples':'not_applicable','scope':json.loads((c/'cbmc/request.json').read_text()),'input_sha256':{str(Path(x['source']).relative_to(root)):x['sha256']for x in meta['inputs']}},indent=2)+'\n')
+(c/'cbmc/report').mkdir()
+(c/'cbmc/report/report.md').write_text(f'# CBMC: passed\n\nAll {len(props)} original properties pass under traditional BMC of unchanged prepared C, with complete input snapshots before invocation. Arbitrary binary32 cells, both selected matrix positions and every original threshold/sqrt branch remain. Both canaries and outside-matrix byte assertions pass. No orthogonality, finite-only or numerical improvement premise. Unwind 1 includes unwinding assertions.\n\n[Harness](../harness.c), [scope](../request.json), [original ledger](../properties.json), [results](../results.json), [costs](costs.json). No Rocq recheck requested.\n')
+print('CBMC_SUCCESS',len(props))
+
+REQUEST {
+  "purpose": "execution-translation",
+  "execution_backend": "compcert-csyntax-cexec",
+  "function": "float_rmat_reorthogonalize",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "abi": "standard",
+    "bitsize": 64,
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+    "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+  },
+  "domain": "Every machine argument list and CompCert memory; no proof/harness precondition restricts the model.",
+  "generate": [
+    "no_error",
+    "termination"
+  ],
+  "prove": [
+    "no_error",
+    "termination"
+  ],
+  "cbmc_recheck": {
+    "mode": "none"
+  }
+}
+
+REFERENCE .agents/skills/five-verify/references/run-contract.md
+# 最小运行与产物契约
+
+每次实际运行的 skill 创建唯一运行目录（FIVE 默认 `runs/<run-id>/<skill>/`），保留失败、超时和中断状态，不覆盖旧结论。一次输入变化对应一次新运行。
+
+只保留三份入口文件及支撑结论的证据：
+
+| 产物 | 内容 |
+| --- | --- |
+| `report.md` | 简短结论、范围、未完成项、资源数字；align记录本阶段真实问题的发现/解决/未解决数及最终结论 |
+| `metrics.json` | 模型token、墙钟时间、工具CPU时间、内存峰值、采集方法、口径和可用状态 |
+| `run.json` | 输入/输出清单与hash、语义/前置条件、工具版本与命令、结果、必要证据索引；不另存多份同义摘要 |
+| `inputs/`、`evidence/`、`logs/` | 必要源码快照、证明/反例/测试和原始工具输出。相同证据引用一次，不堆叠复制报告 |
+
+时间使用秒，内存使用bytes，token使用token数。墙钟从本次调用开始到结束；CPU仅统计执行工具。GNU time最大RSS是单进程最大值，不是并发进程总和；`/proc`进程树RSS采样峰值会注明间隔、共享页可能重复计数和可能漏掉短峰值。模型服务器/桌面agent内存不能冒充工具内存。
+
+token记录input、output、cached-input及可取得的reasoning-output，后两者是子集，不重复加进total。只导入供应商usage或明确标识的Codex session事件；按event_id对实际阶段与端到端汇总去重。没有可靠接口则值为null并记unavailable+原因，不用日志字数估计，不把未知记0；用户报告列明已记录数值、未知 null 与原因；原始计量状态保持工具实际输出，不能宣称指标齐全。保留必要usage回执即可，不保存模型思维过程或完整无关聊天。
+
+当前 align 为单 agent，不要求子 agent 或独立审批。实际另有授权子任务时，才分别记录其指标和证据。端到端墙钟直接计时，不能相加子阶段墙钟；串行阶段峰值取最大，无法测量并发总峰值时明确不可用。启动子agent前记录调用时间和输入版本；资源回放不能冒充此前agent思考时间。
+
+开始工作时建立记录，外部命令通过 `scripts/five_telemetry.py` 的 Run.command 或CLI执行；在成功、失败和超时路径均finish。模型usage可经 `python3 scripts/five_telemetry.py tokens --run RUN_DIR --receipt usage.json` 导入。通用CLI提供start/exec/finish；现有a+b与纯Rocq入口已接入。对已有项目复用其构建命令，不强迫改项目结构。
+
+完整产物意味着结论可检查、可重跑；未生成的必需证据列原因及缺项。验证passed、产物完整性、指标完整性是三个不同状态。
+
+## 四阶段模型 token 的实际采集
+
+prepare、CBMC、align、Rocq 分别建立skill-session记录；不能把主聊天总量直接分摊给它们，也不能只统计执行脚本时段。先识别本次CODEX_THREAD_ID与对应session JSONL，在读取/分析实现、编写模型或证明之前运行：
+
+```bash
+python3 scripts/five_telemetry.py start --base runs --skill five-verify \
+  --scope scope.json --session /path/to/current-session.jsonl
+```
+
+按实际入口记录 `--skill`：C 准备为 `five-prepare`，传统有界检查为 `five-cbmc`，CompCert 模型及属性映射为 `five-align`，出题为 `five-problem`，求解为 `five-verify`，端到端调度为 `five-e2e`。端到端调用由 [five-e2e](../../five-e2e/SKILL.md) 按[请求范围](case-contract.md#request-scope)记录目标函数、可选关系及分别选定的 `generate` 和 `prove`。显式空清单跳过对应操作，不为它建运行或成本记录。各阶段将本次工作范围写入 scope，引用既有 handoff 时沿用其原始成本。冻结已有输入时复用原记录。保留历史 run 的实际名称，按事件去重。保存返回的RUN目录；该阶段完成后用finish结束同一记录。start和finish自动采集token_count累计事件边界，提取实际input/output/cache/reasoning计数；缓存与reasoning为子集。工具执行作为该记录的exec命令，必要证据由finish的outputs传入。最终面向用户的总汇报计入实际承担汇总的调用，不倒灌进已经结束的阶段。
+
+align 当前只记录主 agent 自身的阶段 session，不再要求 A/B session、问题计数或审批。若用户另外授权实际子任务，才记录各自 session 并按 parent/event_id 去重；不创建虚构子任务或把一个 session 冒充另一个。只有确实观测为空的边界区间可记0，缺失数据为null。
+
+`scripts/codex_usage.py`可按本聊天父子session身份提取实际用量（不导出聊天或推理内容），也提供snapshot/receipt边界命令。已有历史session累计用量可准确提取；历史主agent没有阶段边界时保留unattributed，不作事后精确分摊。纯脚本回放计量不等于skill的模型工作计量。
+
+## 逐阶段严格成本验收
+
+每次实际运行准备、CBMC、align、出题、求解及端到端调度，均以相应的 skill 名称建立各自的 skill-session。边界从该阶段开始分析/构造/修复前建立，到阶段工作完成时结束；重试、失败、超时同样计入。工具回放不能代替阶段大模型消耗。切换职责时结束或明确暂停归属，不能给同一阶段工作事后分摊名称。
+
+每个阶段必须记录实际 input/output/total token，缓存与 reasoning 为子集；直接计墙钟；工具 CPU 以 GNU time 为证据；内存同时保留单进程最大 RSS 与工具进程树采样峰值及采样间隔。模型服务端/桌面 agent 内存不在可见范围，不包含在工具 RSS 中。采样峰值可能漏峰、共享页可能重复计数，不能称为精确的系统总内存峰值。
+
+`Run.finish` 自动记录 `cost_audit`，核查 session 用量边界、原始 receipt、事件去重、GNU time 记录、采样数据与汇总口径。结束后还可运行：
+
+```sh
+python3 scripts/audit-costs.py --run RUN_DIR
+```
+
+返回 0 才表示该阶段成本证据完整；非 0 明确列缺项；成本审计完整性与已记录数值分开陈述。验证结果与成本状态独立：证明通过不能掩盖成本缺失，失败的证明也必须统计消耗。未知值为 null 并说明原因，禁止用 0、字数估计、脚本耗时代替；没有可靠用量接口时如实报告不完整，不制造记录。
+
+端到端 token 按事件 ID 并集去重；调度调用自身 token 排除已归属子步骤的事件，不把含子阶段的包裹区间再次当作自身消耗。端到端墙钟直接测量。工具计时若已经包裹了整个子阶段，不能再把子阶段 CPU 累加一次；脚本成本审计会拒绝这种重叠。顺序执行内存峰值取有证据的最大值，并行联合峰值缺失则保持未知。最终报告逐阶段列状态/指标，再列去重汇总。
+用户报告遵循 [共享案例契约](case-contract.md) 的 gold-standard 规范：使用 recorded 表示已记录的实测，未观测值为 null 并说明原因，不使用 partial 作为用户汇总标签；原始 metrics/audit 回执原样保留。请求及实际模型/推理强度分别记录，配置要求按当前用户请求，不能追溯改签历史运行。
+
+REFERENCE .agents/skills/five-verify/references/proof-evidence.md
+# Rocq 证明证据与最终验收
+
+five-align 交付模型、来源审计、待证目标及适用的 spec-map；本文件规定 five-verify 产出的证明证据以及 five-e2e 的验收要求。模型生成阶段不要求这些定理已完成。
+
+## 全执行对应证据
+
+`execution-contract.json` 使用既有八类全执行义务。模型接口和来源由 align 交接，问题由构造 skill 冻结，证明由 five-verify 完成。最终声称全域执行对应时，每条必须 proof-backed、status proved，域与冻结 request 一致且 domain_restrictions 为空：
+
+```text
+execution_backend: compcert-csyntax-cexec
+backend_manifest_sha256: 当前 manifest hash
+alignment_issues: [{issue_id: 稳定ID, status: resolved, ...}]
+```
+
+execution_entry 绑定生成的 Execution.v/module/entry；source_semantics.source_sha256 至少包含原 C、Source.v 和 Execution.v，以及所用库适配器/规约/注册表。清楚列出可信外部库假设、world/volatile/I/O 范围。主 agent 审查命题充分性，metadata 本身不能证明命题覆盖完整。
+
+无真实问题时 alignment_issues 为空；最终验收时实际问题须关闭。移交给 rocq 的待证义务不在生成阶段虚报为已解决。
+
+## CBMC 独立重验结果
+
+由[共享案例契约](case-contract.md#cbmc-recheck-scope)确定重验范围。`selected` 或 `all` 时，align 的 `spec-map.json` 提供属性映射，five-verify 在实际证明或反驳后输出 `spec-recheck.json`，schema 为 `five-cbmc-rocq-recheck/1`：
+
+- request_sha256、backend_manifest_sha256 绑定同一请求和模型。
+- verification_method 为 traditional-bounded-model-checking。
+- cbmc_run、cbmc_command_id、cbmc_json 指向真实 CBMC 命令和原始 JSON stdout；cbmc_input_sha256 覆盖实际原 C/harness 等输入。
+- properties 恰好覆盖请求重验的原始 ID 集合。`all` 取原始 CBMC 运行的全部 ID，`selected` 取指定子集。scope 保留原前条件、位置、内存区域、调用/展开范围和观察；theorem 是模型侧真实命题，evidence 是证明记录。
+- 只有独立证据成立时才标 proved/refuted。现有完整重验门禁要求 SUCCESS 对应 proved、FAILURE 对应 refuted；UNKNOWN、超时、未完成或语义差异只能记 pending/gap，不能进入完整通过状态。
+- 实际 FAILURE 的 counterexample_replay 绑定原始 trace、输入位/字节、出错操作和修改前缀。可用 Csem 执行关系证明复现，不要求直接 vm_compute。未复现不伪造 reproduced。反例证实表示原属性不成立。
+
+CBMC 结论不是 Rocq 的公理，也不能以纯功能模型的相似断言代替执行层重验。
+
+## 内核与假设证据
+
+每个 evidence 的 kind 为 rocq-kernel-check，含 run、command_id、theorems、statement_artifacts、dependency_sha256。引用的 run.json 必须包含成功的实际 `rocq check`/`coqchk` 命令，检查所声称定理所在模块；禁止 admit/norec 等绕过检查选项。
+
+依赖和声明应匹配真实 proof run 的输入快照，且在该运行中实际编译，不能只重填当前 hash。记录 `Print Assumptions` 和继承假设；声明编译通过并不证明待证命题。执行对应和属性重验使用相同证据标准。
+
+## 最终门禁
+
+```sh
+python3 scripts/compcert-verify.py gate --request request.json \
+  --request-sha256 FROZEN_HASH --contract execution-contract.json \
+  --manifest _build/compcert/case/compcert-manifest.json \
+  --recheck-mode all --spec-recheck spec-recheck.json
+```
+
+上述命令验收全量重验。选择子集时，改用 `--recheck-mode selected`，为每个选定 ID 传入一次 `--property-id ID`，保留 `--spec-recheck PATH`。不做重验时传入 `--recheck-mode none`，省略结果文件和 ID。历史命令只传重验结果且冻结请求未声明范围时，仍按全量验收。全执行对应的来源审计、外部支持清单和内核证据按原要求验收。门禁用于证明完成后的交付。
+
+门禁接受的范围是执行层与 CBMC 重验；独立的无错误、终止性和高层功能目标应另外核对相应 Rocq 定理的量词、前条件、实际证明/内核证据和当前依赖。不能因为 gate accepted 就把这些目标自动标为 proved。没有完整证据时给出范围明确的阶段报告和 pending 项。
+
+## Gold-standard completion and observation boundary
+
+The [shared case contract](case-contract.md) and its examples index define the normative problem/attempt layout. Validate the active attempt, preserving historical attempts and their original outcomes. A completed proof request requires closure of every requested goal and every requested original CBMC ID under its original conditions, with independent receipts bound to the current statements and dependencies. Only full coverage of the original ledger establishes an all-ID recheck. Counterexample replay may close an actual failed property as `refuted`, never as program correctness; unexplained UNKNOWN or semantic mismatch stays pending/gap. Generation-only requests correctly stop with declared pending obligations.
+
+Memory-property statements must identify target representation and endian, source/destination ranges, CompCert `memval`/`Mem.loadbytes` interpretation, actual write prefix, and frame conditions. A numerical equality alone does not establish byte-copy or assertion-expression properties. All-reachable-state safety and all-successor termination remain distinct from finite executions or existence of a normal return. Metadata and a successful gate do not replace review of those quantifiers or additional requested goals.
+
+REFERENCE .agents/skills/five-align/references/compcert-alignment.md
+# CompCert 生成与规约映射契约
+
+本契约用于 five-align 的生成/映射交付。实际证明归 five-rocq，最终验收归 five-verify；详见 [证明证据与验收](../../five-verify/references/proof-evidence.md)。
+
+## 导出与来源审计
+
+```sh
+source scripts/env.sh
+python3 scripts/compcert-align.py export --source path/to/code.c \
+  --function f_function_name --output _build/compcert/case \
+  --namespace CaseName --request path/to/request.json --session SESSION_JSONL
+python3 scripts/compcert-align.py audit \
+  --manifest _build/compcert/case/compcert-manifest.json
+```
+
+`--include-dir`、`--define` 可重复。固定实际 CompCert 安装配置，当前是 x86-64 Linux 小端。request 的 purpose 为 execution-translation，execution_backend 为 compcert-csyntax-cexec，target 与 manifest 一致，domain 表示全部机器输入/状态。生成阶段不会把 request 改成有限输入表。
+
+导出保留原 C、完整预处理、Source.v、原始 Cexec 的 Execution.v、Extraction.v，并自动生成 `proof/Precondition.v`、`proof/Obligations.v`、`proof/Proofs.v`。manifest 绑定文件、工具、CompCert 语义依赖及真实命令。generated/来源审计通过表示生成步骤完成，coverage 和程序性质仍可为 pending。
+
+audit 从原 C/头文件重新导出，比较预处理、AST、包装和依赖。只忽略 `Info.source_file` 文件名元数据；不能规范化运算、类型或其他 AST 内容。源码、工具、头文件、模型、前条件或证明变化后重新绑定证据，不能只替换 hash 沿用旧证明结论。
+
+## 前条件与待证目标
+
+已有 Csyntax 模型可单独生成：
+
+```sh
+python3 scripts/generate-obligations.py \
+  --source-module CaseName.Source --function f_function_name \
+  --precondition-module CaseName.proof.Precondition \
+  --output model/proof/Obligations.v
+```
+
+省略 `--precondition` 表示具体条件待填写；只给出 `list val -> mem -> Prop` 接口，两个目标以条件为显式参数。已由用户/上游明确提供谓词时可以用 `--precondition NAME` 引用，不能自行补全或加强。重生成保留已有前条件和证明，自动目标冲突时报错。Rocq 编译映射模型命名空间以及 `shared/` 到 `FiveShared`。
+
+无错误是所有 Csem 可达状态均非“非正常返回且 nostep”；终止性为 Csem 全后继的 `Acc`。两者没有 fuel 限制，也不要求直接计算模型。manifest 的 `generated_obligations` 记录前条件待填写/复核、目标未证明及生成器/通用定义 hash。声明编译和 kernel check 不代表程序性质成立。
+
+entry 和 transitions 仍覆盖原始机器参数/内存及全部后继。清点调用、外部环境、事件/世界和正常/错误/字节观察，将覆盖缺口转换为明确待证义务。closed_transitions 不能用于尚未建立相容性证明的外部或带事件环境。对应定理、适配器证明和函数性质由 five-rocq 完成。
+
+## CBMC → Rocq 映射交接
+
+有 CBMC 输入时交付 `spec-map.json`，schema 为 `five-cbmc-rocq-map/1`：
+
+- `request_sha256`、`backend_manifest_sha256`：同一原始请求与模型。
+- `verification_method`：`traditional-bounded-model-checking`。
+- `cbmc_run`、`cbmc_command_id`、`cbmc_json`、`cbmc_input_sha256`：绑定真实 CBMC 命令、原始结果、C/harness，不自行生成新的属性 ID。
+- `properties`：每个实际 property ID 一项；保留 `cbmc_status`、`scope`（原前条件、位置、内存、调用/展开范围、观察方式）、`rocq_goal`（模块符号和声明文件），以及输入/状态/观察对应关系。
+- 每项 `mapping_status` 为 `mapped` 或 `mapping-gap`，`proof_status` 为 `pending`；缺口列 `gaps`。真实 FAILURE 附原始 trace 引用及已知位/字节信息，未知部分明确标注。不得以映射完成代表属性已证明。
+
+无 CBMC 输入时 report 中记 not_applicable，不制造空重验结果。五类信息缺失（属性、输入、程序位置、范围、观察）时列 mapping-gap，不用同名断言代替映射。
+
+five-rocq 消费映射并完成独立重验/反驳；结果使用 `spec-recheck.json`，与 pending 的 spec-map 分开。CBMC 结论不能成为 Rocq 公理。涉及抽象功能模型时，执行层与抽象之间的衔接本身也是 five-rocq 的证明目标。
+
+## 生成阶段完成条件
+
+生成文件与来源审计匹配、前条件接口和两个自动目标齐全、实际属性全部映射或明确列缺口、外部环境/覆盖义务有记录。本阶段真实实现问题须修复；待证明不等于生成失败。存在 mapping-gap 或覆盖缺口时不得声称对应部分完成。
+
+这里不运行要求完整证明的交付门禁。`compcert-verify.py gate` 由 five-verify 在相应证明齐备后调用，不是 align 的阶段验收条件。
+

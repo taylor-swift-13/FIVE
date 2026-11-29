@@ -1,0 +1,38 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/development/016/FiveTiltTwistProof/MainExpr.v", line 92, characters 44-45:
+Error: Cannot infer this placeholder of type "block" in
+environment:
+original : mem
+e : env
+xs : Inputs
+m : mem
+done : list (ident * nat)
+id : ident
+i : nat
+rhs : expr
+Q : val -> mem -> Prop
+f : function
+k : cont
+L : Live original e xs m done
+ID : In id vec_ids
+I : (i < 3)%nat
+FORM : Rhs done rhs
+END :
+  forall mf : mem,
+  Live original e xs mf ((id, i) :: done) ->
+  total QE.ge Q (State f Sskip k e mf)
+b : block
+LOOK : e ! id = Some (b, vtype)
+TY : sty id = vtype
+W : Mem.valid_access m Mfloat32 b (4 * Z.of_nat i) Writable
+v : val
+x : float32
+RV : pure_rval QE.ge e m rhs = Some v
+CAST : sem_cast v (typeof rhs) tfloat m = Some (Vsingle x)
+mf : mem
+ST : Mem.store Mfloat32 m b (4 * Z.of_nat i) (Vsingle x) = Some mf
+ip : ident
+bp : block
+pp : ptrofs
+IN : In (ip, (bp, pp)) xs
+LP : e ! ip = Some (b, qptr)
+

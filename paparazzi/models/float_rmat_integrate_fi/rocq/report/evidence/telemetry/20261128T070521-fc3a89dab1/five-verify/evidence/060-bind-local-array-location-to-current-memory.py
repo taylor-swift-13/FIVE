@@ -1,0 +1,2 @@
+from pathlib import Path
+p=Path('paparazzi/models/float_rmat_integrate_fi/rocq/support/MainExpressions.v');p.write_text(p.read_text().replace('local_cell_location _ _ _ _ _ (ml_explook L)I','local_cell_location e m QS._exp_omega_dt exp i (ml_explook L)I'))

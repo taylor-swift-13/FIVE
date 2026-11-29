@@ -1,0 +1,2 @@
+from pathlib import Path
+p=Path('paparazzi/models/float_rmat_integrate_fi/rocq/support/Copy.v');s=p.read_text().replace('with(v:=Vundef);[reflexivity| |]','with(v:=Vlong size);[reflexivity| |]').replace('end)=Some Vundef).','end)=Some(Vlong size)).');p.write_text(s)

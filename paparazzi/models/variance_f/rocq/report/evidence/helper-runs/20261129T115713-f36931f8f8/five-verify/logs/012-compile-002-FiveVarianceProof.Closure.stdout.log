@@ -1,0 +1,29 @@
+1 goal
+  
+  ge : genv
+  allowed : fundef -> Prop
+  call_budget : type -> fundef -> Prop
+  internal_body :
+    forall f : function, allowed (Internal f) -> core_stmt (fn_body f)
+  external_supported :
+    forall (ef : external_function) (args : list type) 
+      (ret : type) (cc : calling_convention),
+    allowed (External ef args ret cc) -> executable_builtin ef = true
+  f : function
+  a1 : statement
+  a2 : expr
+  a3, s0 : statement
+  k : cont
+  e : env
+  m : mem
+  STEP :
+    sstep ge (State f (Sfor a1 a2 a3 s0) k e m) E0
+      (State f a1 (Kseq (Sfor Sskip a2 a3 s0) k) e m)
+  H0 : core_stmt a1
+  H2 : core_expr a2
+  H3 : core_stmt a3
+  H4 : core_stmt s0
+  H1 : core_cont k
+  H : a1 <> Sskip
+  ============================
+  core_stmt a1 /\ core_cont (Kseq (Sfor Sskip a2 a3 s0) k)

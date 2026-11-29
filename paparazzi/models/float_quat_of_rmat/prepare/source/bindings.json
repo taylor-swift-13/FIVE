@@ -1,0 +1,122 @@
+{
+  "schema": "five-source-bindings/1",
+  "entry": "float_quat_of_rmat",
+  "sha256": "bf15495548ec0f79baf9c5aa44972ba22683bdca44f529f92feee99110ba9b45",
+  "prepared_source": {
+    "path": "prepare/source/float_quat_of_rmat.c",
+    "sha256": "bf15495548ec0f79baf9c5aa44972ba22683bdca44f529f92feee99110ba9b45",
+    "signature": "void float_quat_of_rmat(struct FloatQuat *q, const struct FloatRMat *rm)"
+  },
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "preprocessor_arguments": [
+    "-Iprepare/source"
+  ],
+  "compilation_options": {
+    "gcc": [
+      "-std=c99",
+      "-m64",
+      "-fno-fast-math",
+      "-ffp-contract=off"
+    ],
+    "compcert": [
+      "-O0"
+    ],
+    "source_semantics": "No fast-math, reassociation or replacement of float division by reciprocal multiplication."
+  },
+  "external_call_bindings": [
+    {
+      "original": "sqrtf",
+      "actual": "five_sqrtf",
+      "kind": "explicit fixed internal C implementation",
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "provenance": {
+        "repository": "https://github.com/taylor-swift-13/FIVE",
+        "source_path": "paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c",
+        "source_commit": "93a135b3ca7d1c256931a20a242d9872437181a5",
+        "source_git_blob": "f849fe325554b32f74bfff3719bab8b5200c8094"
+      },
+      "implementation_verified": false,
+      "correspondence": "No original-libm/IEEE correct-rounding equivalence theorem is claimed. The same actual prepared C must feed CBMC and CompCert."
+    }
+  ],
+  "call_closure": {
+    "entry": "float_quat_of_rmat",
+    "function_definitions": [
+      "float_quat_of_rmat",
+      "five_sqrtf"
+    ],
+    "external_calls_after_preparation": [],
+    "function_pointers": [],
+    "globals": [],
+    "runtime_branches": "All four original matrix-selection branches, short-circuit comparisons and concrete sqrt branches retained.",
+    "complete_for_selected_binding": true
+  },
+  "external_environment": [],
+  "input_restrictions_added": [],
+  "unresolved_dependencies": [],
+  "extraction": {
+    "path": "prepare/extraction.json",
+    "sha256": "014175816d35a906c7942b0086819568f084cc17b86027fe9c1fd70d979544f8"
+  },
+  "correspondence_obligations": [
+    "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+    "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+    "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+    "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+  ],
+  "original_sources": [
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.c",
+      "sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.c"
+    },
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h"
+    },
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra.h"
+    }
+  ],
+  "dependencies": [
+    {
+      "path": "prepare/source/quat_types.h",
+      "sha256": "6b81c7eab22d194ca6f62159f5eee4232f5e91c976da89327e4d686d7516f110"
+    },
+    {
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+    },
+    {
+      "path": "prepare/source/stdint.h",
+      "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817"
+    }
+  ],
+  "entry_signature": "void float_quat_of_rmat(struct FloatQuat *q, const struct FloatRMat *rm)",
+  "source": "prepare/source/float_quat_of_rmat.c",
+  "metadata_history": "Inherited singleton source/signature/hash metadata was corrected before CBMC/align. Exact prepared source and successful target checks are unchanged; the first prepare run remains archived."
+}

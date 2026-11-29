@@ -1,0 +1,534 @@
+FILE Contract.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Memdata Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveGuidanceAllOrder Require Import PureDenotation AtomicDenotation CallfreeExecution.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From FiveGuidanceEntry Require Import StackCleanup FunctionAllocation.
+From FiveLowpassSupport Require Import Expressions.
+From FiveQuatVmult Require Import Source Execution.
+Import ListNotations.
+Local Open Scope Z_scope.
+Definition qtype:=tptr(Tstruct Source._FloatQuat noattr).
+Definition vtype:=tptr(Tstruct Source._FloatVect3 noattr).
+Definition Args(out q v:block):list val:=[Vptr out Ptrofs.zero;Vptr q Ptrofs.zero;Vptr v Ptrofs.zero].
+Record Inputs(m:mem)(q v out:block)(qi qx qy qz vx vy vz:float32):Prop:={
+ qv:q<>v;qo:q<>out;vo:v<>out;
+ lqi:Mem.load Mfloat32 m q 0=Some(Vsingle qi);
+ lqx:Mem.load Mfloat32 m q 4=Some(Vsingle qx);
+ lqy:Mem.load Mfloat32 m q 8=Some(Vsingle qy);
+ lqz:Mem.load Mfloat32 m q 12=Some(Vsingle qz);
+ lvx:Mem.load Mfloat32 m v 0=Some(Vsingle vx);
+ lvy:Mem.load Mfloat32 m v 4=Some(Vsingle vy);
+ lvz:Mem.load Mfloat32 m v 8=Some(Vsingle vz);
+ wout:forall ofs,In ofs[0;4;8]->Mem.valid_access m Mfloat32 out ofs Writable
+}.
+Definition Precondition(args:list val)(m:mem):Prop:=exists q v out qi qx qy qz vx vy vz,args=Args out q v /\Inputs m q v out qi qx qy qz vx vy vz.
+Definition local_repr(rho:PTree.t val)(e:env)(m:mem):Prop:=forall id b ty value,
+ e!id=Some(b,ty)->rho!id=Some value->Mem.load(match access_mode ty with By_value ch=>ch|_=>Mint32 end)m b 0=Some value.
+Definition local_write(e:env)(m:mem):Prop:=forall id b ty,e!id=Some(b,ty)->Mem.valid_access m(match access_mode ty with By_value ch=>ch|_=>Mint32 end)b 0 Writable.
+Definition Nonlocal(e:env)(q v out:block):Prop:=forall id b ty,e!id=Some(b,ty)->b<>q /\b<>v /\b<>out.
+Definition freeable(e:env)(m:mem):Prop:=forall id b ty,e!id=Some(b,ty)->Mem.range_perm m b 0(sizeof Execution.ge ty)Cur Freeable.
+Definition access_kept(m mf:mem):Prop:=forall ch b ofs p,Mem.valid_access m ch b ofs p->Mem.valid_access mf ch b ofs p.
+Inductive stores(e:env)(out:block):mem->mem->Prop:=
+|stores_refl:forall m,stores e out m m
+|stores_step:forall m m' mf ch b ofs value,
+ stores e out m m' ->((b=out /\0<=ofs /\ofs+size_chunk ch<=12) \/exists id ty,e!id=Some(b,ty))->Mem.store ch m' b ofs value=Some mf ->stores e out m mf.
+Definition Direct(qi qx qy qz vx vy vz:float32):float32*float32*float32:=
+ let qi2:=Float.to_single(Float.sub(Float.of_single(Float32.mul qi qi))(Float.of_bits(Int64.repr 4602678819172646912)))in
+ let qiqx:=Float32.mul qi qx in let qiqy:=Float32.mul qi qy in let qiqz:=Float32.mul qi qz in
+ let m01:=Float32.mul qx qy in let m02:=Float32.mul qx qz in let m12:=Float32.mul qy qz in
+ let m00:=Float32.add qi2(Float32.mul qx qx)in
+ let m10:=Float32.sub m01 qiqz in let m20:=Float32.add m02 qiqy in let m21:=Float32.sub m12 qiqx in
+ let m01:=Float32.add m01 qiqz in let m02:=Float32.sub m02 qiqy in let m12:=Float32.add m12 qiqx in
+ let m11:=Float32.add qi2(Float32.mul qy qy)in let m22:=Float32.add qi2(Float32.mul qz qz)in
+ let two:=Float32.of_int(Int.repr 2)in
+ (Float32.mul two(Float32.add(Float32.add(Float32.mul m00 vx)(Float32.mul m01 vy))(Float32.mul m02 vz)),
+  Float32.mul two(Float32.add(Float32.add(Float32.mul m10 vx)(Float32.mul m11 vy))(Float32.mul m12 vz)),
+  Float32.mul two(Float32.add(Float32.add(Float32.mul m20 vx)(Float32.mul m21 vy))(Float32.mul m22 vz))).
+Lemma inputs_store_local:forall m mf q v out qi qx qy qz vx vy vz ch b ofs value,
+ Inputs m q v out qi qx qy qz vx vy vz ->b<>q->b<>v->
+ Mem.store ch m b ofs value=Some mf->Inputs mf q v out qi qx qy qz vx vy vz.
+Proof.
+ intros m mf q v out qi qx qy qz vx vy vz ch b ofs value I BQ BV ST;destruct I;constructor;auto;
+ try(erewrite Mem.load_store_other by(exact ST||(left;congruence));eassumption).
+ intros off IN;eapply Mem.store_valid_access_1;[exact ST|auto].
+Qed.
+Lemma local_repr_after:forall rho e m id b ty value mf,
+ env_separated e->local_repr rho e m->e!id=Some(b,ty)->
+ Mem.store Mfloat32 m b 0(Vsingle value)=Some mf->ty=tfloat->
+ local_repr(PTree.set id(Vsingle value)rho)e mf.
+Proof.
+ intros rho e m id b ty value mf SEP REP L ST EQ;subst ty.
+ intros other bx tx vx LX RX;rewrite PTree.gsspec in RX;destruct(peq other id)as[EQ|NE].
+ - subst other;rewrite L in LX;injection LX as B T;subst bx tx;injection RX as V;subst vx.
+   erewrite Mem.load_store_same by exact ST;reflexivity.
+ - erewrite Mem.load_store_other;[eapply REP;eauto|exact ST|left].
+   intro EQ;subst bx;apply NE;eapply SEP;eauto.
+Qed.
+Lemma local_float:forall e m rho id b x,
+ local_repr rho e m->e!id=Some(b,tfloat)->rho!id=Some(Vsingle x)->
+ pure_rval Execution.ge e m(Evalof(Evar id tfloat)tfloat)=Some(Vsingle x).
+Proof. intros e m rho id b x REP LOOK VAL;eapply float_variable;[exact LOOK|exact(REP id b tfloat(Vsingle x)LOOK VAL)]. Qed.
+Lemma local_ptr:forall e m rho id bx b ty,
+ local_repr rho e m->e!id=Some(bx,tptr ty)->rho!id=Some(Vptr b Ptrofs.zero)->
+ pure_rval Execution.ge e m(Evalof(Evar id(tptr ty))(tptr ty))=Some(Vptr b Ptrofs.zero).
+Proof. intros e m rho id bx b ty REP LOOK VAL;eapply pointer_variable;[exact LOOK|exact(REP id bx(tptr ty)(Vptr b Ptrofs.zero)LOOK VAL)]. Qed.
+Lemma float_field:forall e m rho id bx b sid fid delta co x,
+ local_repr rho e m->e!id=Some(bx,tptr(Tstruct sid noattr))->rho!id=Some(Vptr b Ptrofs.zero)->
+ (genv_cenv Execution.ge)!sid=Some co->field_offset Execution.ge fid(co_members co)=Errors.OK(delta,Full)->
+ 0<=delta<=12->Mem.load Mfloat32 m b delta=Some(Vsingle x)->
+ pure_rval Execution.ge e m(Evalof(Efield(Evalof(Ederef(Evalof(Evar id(tptr(Tstruct sid noattr)))(tptr(Tstruct sid noattr)))(Tstruct sid noattr))(Tstruct sid noattr))fid tfloat)tfloat)=Some(Vsingle x).
+Proof.
+ intros e m rho id bx b sid fid delta co x REP LOOK VAL CO OFF D LOAD.
+ assert(LOC:pure_lval Execution.ge e m(Efield(Evalof(Ederef(Evalof(Evar id(tptr(Tstruct sid noattr)))(tptr(Tstruct sid noattr)))(Tstruct sid noattr))(Tstruct sid noattr))fid tfloat)=Some(b,Ptrofs.repr delta,Full)).
+ { replace(Ptrofs.repr delta)with(Ptrofs.add Ptrofs.zero(Ptrofs.repr delta))by(apply Ptrofs.add_zero_l). eapply struct_field;[eapply local_ptr;eauto|exact CO|exact OFF]. }
+ change(match pure_lval Execution.ge e m(Efield(Evalof(Ederef(Evalof(Evar id(tptr(Tstruct sid noattr)))(tptr(Tstruct sid noattr)))(Tstruct sid noattr))(Tstruct sid noattr))fid tfloat)with
+ |Some(b0,o0,bf)=>match Cexec.do_deref_loc Execution.ge PureDenotation.quiet_world tfloat m b0 o0 bf with Some(_,_,value)=>Some value|None=>None end|None=>None end=Some(Vsingle x)).
+ rewrite LOC.
+ cbv[Cexec.do_deref_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.loadv].
+ rewrite Ptrofs.unsigned_repr by(change(0<=delta<=18446744073709551615);lia).
+ rewrite zle_true by(change(delta+4<=18446744073709551616);lia);rewrite LOAD;reflexivity.
+Qed.
+Section CONTEXT.
+Variable e:env.
+Variable q v out:block.
+Variable qi qx qy qz vx vy vz:float32.
+Record Context(rho:PTree.t val)(m:mem):Prop:={
+ context_inputs:Inputs m q v out qi qx qy qz vx vy vz;
+ context_repr:local_repr rho e m;
+ context_write:local_write e m;
+ context_free:freeable e m
+}.
+Lemma store_context:forall rho m id b x mf,
+ env_separated e->Nonlocal e q v out->Context rho m->e!id=Some(b,tfloat)->
+ Mem.store Mfloat32 m b 0(Vsingle x)=Some mf->Context(PTree.set id(Vsingle x)rho)mf.
+Proof.
+ intros rho m id b x mf SEP NL [IN REP WR FR] LOOK ST;constructor.
+ - destruct(NL id b tfloat LOOK)as[BQ[BV BO]];eapply inputs_store_local;eauto.
+ - eapply local_repr_after;eauto.
+ - intros id' b' ty' LOOK';eapply Mem.store_valid_access_1;[exact ST|eapply WR;exact LOOK'].
+ - intros id' b' ty' LOOK' ofs RANGE;eapply Mem.perm_store_1;[exact ST|eapply FR;eauto].
+Qed.
+Lemma assign_float_any:forall ge e m l r b p rv x mf,
+ typeof l=tfloat->pure_lval ge e m l=Some(b,p,Full)->pure_rval ge e m r=Some rv->
+ sem_cast rv(typeof r)tfloat m=Some(Vsingle x)->Ptrofs.unsigned p+4<=Ptrofs.modulus->
+ Mem.store Mfloat32 m b(Ptrofs.unsigned p)(Vsingle x)=Some mf->
+ atomic_eval ge e m(Eassign l r tfloat)=Some(Vsingle x,mf).
+Proof. intros;cbn[atomic_eval];rewrite H,dec_eq_true,H0,H1;unfold commit;rewrite H2.
+ cbv[Cexec.do_assign_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite zle_true by exact H3;rewrite H4;reflexivity. Qed.
+Lemma write_local:forall rho m id b r vr x,
+ env_separated e->Nonlocal e q v out->Context rho m->e!id=Some(b,tfloat)->
+ pure_rval Execution.ge e m r=Some vr->sem_cast vr(typeof r)tfloat m=Some(Vsingle x)->
+ exists mf,atomic_eval Execution.ge e m(Eassign(Evar id tfloat)r tfloat)=Some(Vsingle x,mf) /\
+ Context(PTree.set id(Vsingle x)rho)mf /\Mem.store Mfloat32 m b 0(Vsingle x)=Some mf.
+Proof.
+ intros rho m id b r vr x SEP NL CT LOOK RV CAST.
+ pose proof(context_write _ _ CT id b tfloat LOOK)as ACCESS.
+ destruct(Mem.valid_access_store m Mfloat32 b 0(Vsingle x)ACCESS)as[mf ST].
+ exists mf;split.
+ - eapply assign_float_any;[reflexivity| |exact RV|exact CAST| |].
+   + cbn[pure_lval];rewrite LOOK,dec_eq_true;reflexivity.
+   + rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia.
+   + rewrite Ptrofs.unsigned_zero;exact ST.
+ - split;[eapply store_context;eauto|exact ST].
+Qed.
+Lemma local_write_stmt:forall rho m id b r vr x,
+ env_separated e->Nonlocal e q v out->Context rho m->e!id=Some(b,tfloat)->
+ pure_rval Execution.ge e m r=Some vr->sem_cast vr(typeof r)tfloat m=Some(Vsingle x)->
+ exists mf,stmt_eval Execution.ge e tvoid(Sdo(Eassign(Evar id tfloat)r tfloat))m=Some(Nnormal,mf) /\
+ Context(PTree.set id(Vsingle x)rho)mf.
+Proof.
+ intros;destruct(write_local rho m id b r vr x H H0 H1 H2 H3 H4)as[mf[EV[CT ST]]];exists mf;split;auto;cbn[stmt_eval];rewrite EV;reflexivity.
+Qed.
+End CONTEXT.
+Lemma assignop_as_assign:forall ge e m id b r op x vr,
+ e!id=Some(b,tfloat)->Mem.load Mfloat32 m b 0=Some(Vsingle x)->
+ pure_rval ge e m r=Some vr->typeof r=tfloat->
+ atomic_eval ge e m(Eassignop op(Evar id tfloat)r tfloat tfloat)=
+ atomic_eval ge e m(Eassign(Evar id tfloat)(Ebinop op(Evalof(Evar id tfloat)tfloat)r tfloat)tfloat).
+Proof.
+ intros ge e m id b r op x vr LOOK LOAD RV TY.
+ assert(LOC:pure_lval ge e m(Evar id tfloat)=Some(b,Ptrofs.zero,Full))by(cbn[pure_lval];rewrite LOOK,dec_eq_true;reflexivity).
+ assert(VAL:pure_rval ge e m(Evalof(Evar id tfloat)tfloat)=Some(Vsingle x))by(eapply float_variable;eauto).
+ assert(D:Cexec.do_deref_loc ge PureDenotation.quiet_world tfloat m b Ptrofs.zero Full=Some(PureDenotation.quiet_world,E0,Vsingle x)).
+ { cbv[Cexec.do_deref_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.loadv];rewrite Ptrofs.unsigned_zero;rewrite zle_true by(change(4<=18446744073709551616);lia);rewrite LOAD;reflexivity. }
+ change((if type_eq tfloat tfloat then match pure_lval ge e m(Evar id tfloat),pure_rval ge e m r with
+ |Some(b0,ofs,bf),Some vr0=>match Cexec.do_deref_loc ge PureDenotation.quiet_world tfloat m b0 ofs bf with
+ |Some(_,_,vl)=>match sem_binary_operation ge op vl tfloat vr0(typeof r)m with Some vo=>commit ge m tfloat(b0,ofs,bf)vo tfloat|None=>None end|None=>None end|_,_=>None end else None)=
+ (if type_eq tfloat tfloat then match pure_lval ge e m(Evar id tfloat),pure_rval ge e m(Ebinop op(Evalof(Evar id tfloat)tfloat)r tfloat)with
+ |Some loc,Some vo=>commit ge m tfloat loc vo tfloat|_,_=>None end else None)).
+ rewrite !dec_eq_true,LOC,RV,D.
+ change(match sem_binary_operation ge op(Vsingle x)tfloat vr(typeof r)m with Some vo=>commit ge m tfloat(b,Ptrofs.zero,Full)vo tfloat|None=>None end=
+ match(match pure_rval ge e m(Evalof(Evar id tfloat)tfloat),pure_rval ge e m r with Some vl,Some vr=>sem_binary_operation ge op vl tfloat vr(typeof r)m|_,_=>None end)with Some vo=>commit ge m tfloat(b,Ptrofs.zero,Full)vo tfloat|None=>None end).
+ rewrite VAL,RV;reflexivity.
+Qed.
+Lemma output_location:forall e m rho bp q v out qi qx qy qz vx vy vz fid delta,
+ Context e q v out qi qx qy qz vx vy vz rho m->
+ e!Source._v_out=Some(bp,vtype)->rho!Source._v_out=Some(Vptr out Ptrofs.zero)->
+ (fid=Source._x /\delta=0)\/(fid=Source._y /\delta=4)\/(fid=Source._z /\delta=8)->
+ pure_lval Execution.ge e m(Efield(Evalof(Ederef(Evalof(Evar Source._v_out vtype)vtype)(Tstruct Source._FloatVect3 noattr))(Tstruct Source._FloatVect3 noattr))fid tfloat)=Some(out,Ptrofs.repr delta,Full).
+Proof.
+ intros e m rho bp q v out qi qx qy qz vx vy vz fid delta CT LOOK VAL ID.
+ replace(Ptrofs.repr delta)with(Ptrofs.add Ptrofs.zero(Ptrofs.repr delta))by(apply Ptrofs.add_zero_l).
+ eapply struct_field;[unfold vtype;eapply(local_ptr e m rho Source._v_out bp out(Tstruct Source._FloatVect3 noattr));[destruct CT;assumption|exact LOOK|exact VAL]|reflexivity|].
+ destruct ID as[[-> ->]|[[-> ->]|[-> ->]]];reflexivity.
+Qed.
+Lemma output_context:forall e m mf rho q v out qi qx qy qz vx vy vz ofs x,
+ Nonlocal e q v out->Context e q v out qi qx qy qz vx vy vz rho m->
+ Mem.store Mfloat32 m out ofs(Vsingle x)=Some mf->Context e q v out qi qx qy qz vx vy vz rho mf.
+Proof.
+ intros e m mf rho q v out qi qx qy qz vx vy vz ofs x NL[IN REP W F]ST;constructor.
+ - eapply inputs_store_local;[exact IN|symmetry;apply(qo _ _ _ _ _ _ _ _ _ _ _ IN)|symmetry;apply(vo _ _ _ _ _ _ _ _ _ _ _ IN)|exact ST].
+ - intros id b ty value LOOK VAL;erewrite Mem.load_store_other;[eapply REP;eauto|exact ST|left].
+   intro EQ;subst b;destruct(NL id out ty LOOK)as[A[B C]];contradiction C;reflexivity.
+ - intros id b ty LOOK;eapply Mem.store_valid_access_1;[exact ST|eapply W;exact LOOK].
+ - intros id b ty LOOK off RANGE;eapply Mem.perm_store_1;[exact ST|eapply F;eauto].
+Qed.
+Lemma write_output:forall e m rho bp q v out qi qx qy qz vx vy vz fid delta r x,
+ Nonlocal e q v out->Context e q v out qi qx qy qz vx vy vz rho m->
+ e!Source._v_out=Some(bp,vtype)->rho!Source._v_out=Some(Vptr out Ptrofs.zero)->
+ (fid=Source._x /\delta=0)\/(fid=Source._y /\delta=4)\/(fid=Source._z /\delta=8)->
+ pure_rval Execution.ge e m r=Some(Vsingle x)->typeof r=tfloat->
+ exists mf,atomic_eval Execution.ge e m(Eassign(Efield(Evalof(Ederef(Evalof(Evar Source._v_out vtype)vtype)(Tstruct Source._FloatVect3 noattr))(Tstruct Source._FloatVect3 noattr))fid tfloat)r tfloat)=Some(Vsingle x,mf) /\
+ Context e q v out qi qx qy qz vx vy vz rho mf /\Mem.store Mfloat32 m out delta(Vsingle x)=Some mf.
+Proof.
+ intros e m rho bp q v out qi qx qy qz vx vy vz fid delta r x NL CT LOOK VAL ID RV TY.
+ assert(IN:In delta[0;4;8])by(destruct ID as[[-> ->]|[[-> ->]|[-> ->]]];simpl;auto).
+ pose proof(context_inputs _ _ _ _ _ _ _ _ _ _ _ _ _ CT)as INPUT.
+ destruct(Mem.valid_access_store m Mfloat32 out delta(Vsingle x)(wout _ _ _ _ _ _ _ _ _ _ _ INPUT delta IN))as[mf ST].
+ exists mf;split.
+ - eapply assign_float_any;[reflexivity|eapply output_location;eauto|exact RV|rewrite TY;reflexivity| |].
+   + assert(D:0<=delta<=8)by(destruct ID as[[-> ->]|[[-> ->]|[-> ->]]];lia).
+     rewrite Ptrofs.unsigned_repr by(change(0<=delta<=18446744073709551615);lia);change(delta+4<=18446744073709551616);lia.
+   + assert(D:0<=delta<=8)by(destruct ID as[[-> ->]|[[-> ->]|[-> ->]]];lia).
+     rewrite Ptrofs.unsigned_repr by(change(0<=delta<=18446744073709551615);lia);exact ST.
+ - split;[eapply output_context;eauto|exact ST].
+Qed.
+
+FILE Call.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Memdata Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Smallstep.
+From FiveGuidanceAllOrder Require Import PureDenotation AtomicDenotation CallfreeExecution.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From FiveGuidanceEntry Require Import StackCleanup FunctionAllocation.
+From FiveLowpassSupport Require Import LowpassMemory.
+From FiveQuatVmult Require Import Source Execution.
+From FiveQuatVmultCase Require Import Contract Body.
+Import ListNotations.
+Local Open Scope Z_scope.
+Lemma declares_nodup:NoDup(map fst declares).
+Proof. vm_compute;repeat constructor;simpl;intuition discriminate. Qed.
+Lemma stores_frame:forall e out m mf,stores e out m mf->forall b z n,
+ (b<>out\/z+n<=0\/12<=z)->(forall id ty,e!id=Some(b,ty)->False)->Mem.loadbytes mf b z n=Mem.loadbytes m b z n.
+Proof. intros e out m mf ST;induction ST as[m0|m0 mm mf ch bx ofs value PATH IH TARGET STORE];intros b z n BO ENV.
+ - reflexivity.
+ - erewrite Mem.loadbytes_store_other;[apply IH;assumption|exact STORE|].
+ destruct TARGET as[[EQ[LO HI]]|[id[ty LOOK]]].
+ + subst bx;destruct BO as[NE|[LEFT|RIGHT]];[left;exact NE|right;right;left;lia|right;right;right;lia].
+ + left;intro EQ;subst bx;exact(ENV id ty LOOK). Qed.
+Lemma stores_access:forall e out m mf,stores e out m mf->access_kept m mf.
+Proof. intros e out m mf H;induction H;intros chunk bx z p A;[exact A|eapply Mem.store_valid_access_1;eauto]. Qed.
+Lemma stores_load:forall e out m mf,stores e out m mf->forall ch b z,
+ b<>out->(forall id ty,e!id=Some(b,ty)->False)->Mem.load ch mf b z=Mem.load ch m b z.
+Proof. intros e out m mf H;induction H;intros chunk bx z BO ENV;[reflexivity|].
+ erewrite Mem.load_store_other;[apply IHstores;assumption|exact H1|left].
+ destruct H0 as[[EQ L]|[id[ty LOOK]]];[congruence|intro EQ;subst;exact(ENV id ty LOOK)]. Qed.
+Theorem call_summary:forall m q v out qi qx qy qz vx vy vz,
+ Inputs m q v out qi qx qy qz vx vy vz->
+ exists mf,state_eval Execution.ge(Execution.entry(Args out q v)m)=Some(Vundef,mf) /\
+ (forall b z n,Mem.valid_block m b->(b<>out\/z+n<=0\/12<=z)->Mem.loadbytes mf b z n=Mem.loadbytes m b z n) /\
+ Mem.loadbytes mf out 0 12=Some(encode_val Mfloat32(Vsingle(output_x qi qx qy qz vx vy vz))++encode_val Mfloat32(Vsingle(output_y qi qx qy qz vx vy vz))++encode_val Mfloat32(Vsingle(output_z qi qx qy qz vx vy vz))) /\
+ access_kept m mf /\(forall ch b z,Mem.valid_block m b->b<>out->Mem.load ch mf b z=Mem.load ch m b z).
+Proof.
+ intros m q v out qi qx qy qz vx vy vz IN.
+ assert(VQ:Mem.valid_block m q)by(eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[eapply Mem.load_valid_access;exact(lqi _ _ _ _ _ _ _ _ _ _ _ IN)|constructor]).
+ assert(VV:Mem.valid_block m v)by(eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[eapply Mem.load_valid_access;exact(lvx _ _ _ _ _ _ _ _ _ _ _ IN)|constructor]).
+ assert(VO:Mem.valid_block m out)by(eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[exact(wout _ _ _ _ _ _ _ _ _ _ _ IN 0 ltac:(simpl;tauto))|constructor]).
+ destruct(Cexec.do_alloc_variables Execution.ge empty_env m declares)as[e ma]eqn:ALLOC.
+ assert(AV:alloc_variables Execution.ge empty_env m declares e ma)by(pose proof(Cexec.do_alloc_variables_sound Execution.ge declares empty_env m)as H;rewrite ALLOC in H;exact H).
+ assert(ALL:forall id ty,In(id,ty)declares->exists bx,e!id=Some(bx,ty) /\~Mem.valid_block m bx /\Mem.range_perm ma bx 0(sizeof Execution.ge ty)Cur Freeable).
+ { intros id ty IX;pose proof(allocated_variable Execution.ge declares empty_env m id ty declares_nodup IX)as H;rewrite ALLOC in H;destruct H as(bx&L&F&V&P);exists bx;auto. }
+ destruct(ALL Source._v_out vtype ltac:(left;reflexivity))as[bo[LO[FO RO]]].
+ destruct(ALL Source._q qtype ltac:(right;left;reflexivity))as[bq[LQ[FQ RQ]]].
+ destruct(ALL Source._v_in vtype ltac:(right;right;left;reflexivity))as[bv[LV[FV RV]]].
+ assert(SEP:env_separated e)by(pose proof(allocation_env_separated Execution.ge declares empty_env m ltac:(intros id bx ty H;discriminate)ltac:(intros id1 id2 bx t1 t2 H;discriminate))as H;rewrite ALLOC in H;exact H).
+ assert(OQ:bo<>bq)by(intro EQ;subst;pose proof(SEP _ _ _ _ _ LO LQ);discriminate).
+ assert(OV:bo<>bv)by(intro EQ;subst;pose proof(SEP _ _ _ _ _ LO LV);discriminate).
+ assert(QV:bq<>bv)by(intro EQ;subst;pose proof(SEP _ _ _ _ _ LQ LV);discriminate).
+ assert(OUTENV:forall b,Mem.valid_block m b->forall id ty,e!id=Some(b,ty)->False).
+ { intros b VB id ty LOOK;destruct(ALL id ty(allocated_environment_origin Execution.ge declares m e ma AV id b ty LOOK))as(bx&L&F&P);rewrite LOOK in L;injection L as B;subst bx;auto. }
+ assert(NL:Nonlocal e q v out).
+ { intros id b ty LOOK;destruct(ALL id ty(allocated_environment_origin Execution.ge declares m e ma AV id b ty LOOK))as(bx&L&F&P);rewrite LOOK in L;injection L as B;subst bx;repeat split;intro EQ;subst b;auto. }
+ assert(DEFS:env_matches e)by(intros id ty IX;destruct(ALL id ty IX)as(b&L&F&P);exists b;exact L).
+ assert(WO:Mem.valid_access ma Mptr bo 0 Writable).
+ { apply Mem.valid_access_freeable_any;split;[intros z Z;apply RO;change(0<=z<8);exact Z|exists 0;lia]. }
+ destruct(Mem.valid_access_store ma Mptr bo 0(Vptr out Ptrofs.zero)WO)as[mb SO].
+ assert(WQ:Mem.valid_access mb Mptr bq 0 Writable).
+ { eapply Mem.store_valid_access_1;[exact SO|];apply Mem.valid_access_freeable_any;split;[intros z Z;apply RQ;change(0<=z<8);exact Z|exists 0;lia]. }
+ destruct(Mem.valid_access_store mb Mptr bq 0(Vptr q Ptrofs.zero)WQ)as[mc SQ].
+ assert(WV:Mem.valid_access mc Mptr bv 0 Writable).
+ { eapply Mem.store_valid_access_1;[exact SQ|];eapply Mem.store_valid_access_1;[exact SO|];apply Mem.valid_access_freeable_any;split;[intros z Z;apply RV;change(0<=z<8);exact Z|exists 0;lia]. }
+ destruct(Mem.valid_access_store mc Mptr bv 0(Vptr v Ptrofs.zero)WV)as[md SV].
+ assert(BIND:bind_parameters Execution.ge e ma(fn_params Source.f_float_quat_vmult)(Args out q v)md).
+ { eapply bind_parameters_cons;[exact LO| |].
+ - eapply assign_loc_value;[reflexivity|reflexivity|];unfold Mem.storev;rewrite Ptrofs.unsigned_zero;rewrite zle_true by(change(8<=18446744073709551616);lia);exact SO.
+ - eapply bind_parameters_cons;[exact LQ| |].
+ + eapply assign_loc_value;[reflexivity|reflexivity|];unfold Mem.storev;rewrite Ptrofs.unsigned_zero;rewrite zle_true by(change(8<=18446744073709551616);lia);exact SQ.
+ + eapply bind_parameters_cons;[exact LV| |constructor];eapply assign_loc_value;[reflexivity|reflexivity|];unfold Mem.storev;rewrite Ptrofs.unsigned_zero;rewrite zle_true by(change(8<=18446744073709551616);lia);exact SV. }
+ assert(REP:local_repr(qparam q v out)e md).
+ { intros id b ty value LOOK VAL;unfold qparam in VAL;rewrite PTree.gsspec in VAL;destruct(peq id Source._v_out)as[EQ|NE].
+ - subst id;rewrite LO in LOOK;injection LOOK as B T;subst b ty;injection VAL as V;subst value;erewrite Mem.load_store_other by(exact SV||(left;congruence));erewrite Mem.load_store_other by(exact SQ||(left;congruence));erewrite Mem.load_store_same by exact SO;reflexivity.
+ - rewrite PTree.gsspec in VAL;destruct(peq id Source._q)as[EQ|NE2].
+ + subst id;rewrite LQ in LOOK;injection LOOK as B T;subst b ty;injection VAL as V;subst value;erewrite Mem.load_store_other by(exact SV||(left;congruence));erewrite Mem.load_store_same by exact SQ;reflexivity.
+ + rewrite PTree.gsspec in VAL;destruct(peq id Source._v_in)as[EQ|NE3];[|discriminate]. subst id;rewrite LV in LOOK;injection LOOK as B T;subst b ty;injection VAL as V;subst value;erewrite Mem.load_store_same by exact SV;reflexivity. }
+ assert(INA:Inputs ma q v out qi qx qy qz vx vy vz).
+ { constructor.
+ - exact(qv _ _ _ _ _ _ _ _ _ _ _ IN).
+ - exact(qo _ _ _ _ _ _ _ _ _ _ _ IN).
+ - exact(vo _ _ _ _ _ _ _ _ _ _ _ IN).
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 q 0(Vsingle qi)(lqi _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 q 4(Vsingle qx)(lqx _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 q 8(Vsingle qy)(lqy _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 q 12(Vsingle qz)(lqz _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 v 0(Vsingle vx)(lvx _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 v 4(Vsingle vy)(lvy _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - pose proof(allocation_load Execution.ge declares empty_env m Mfloat32 v 8(Vsingle vz)(lvz _ _ _ _ _ _ _ _ _ _ _ IN))as H;rewrite ALLOC in H;exact H.
+ - intros ofs IX;pose proof(allocation_access Execution.ge declares empty_env m _ _ _ _(wout _ _ _ _ _ _ _ _ _ _ _ IN ofs IX))as H;rewrite ALLOC in H;exact H. }
+ assert(IND:Inputs md q v out qi qx qy qz vx vy vz).
+ { eapply inputs_store_local with(b:=bv);[|intro EQ;subst bv;auto|intro EQ;subst bv;auto|exact SV].
+ eapply inputs_store_local with(b:=bq);[|intro EQ;subst bq;auto|intro EQ;subst bq;auto|exact SQ].
+ eapply inputs_store_local with(b:=bo);[exact INA|intro EQ;subst bo;auto|intro EQ;subst bo;auto|exact SO]. }
+ assert(FREED:freeable e md).
+ { intros id b ty LOOK;destruct(ALL id ty(allocated_environment_origin Execution.ge declares m e ma AV id b ty LOOK))as(bx&L&F&P);rewrite LOOK in L;injection L as B;subst bx;intros z Z;eapply Mem.perm_store_1;[exact SV|];eapply Mem.perm_store_1;[exact SQ|];eapply Mem.perm_store_1;[exact SO|];apply P;exact Z. }
+ assert(WRITE:local_write e md).
+ { intros id b ty LOOK;pose proof(allocated_environment_origin Execution.ge declares m e ma AV id b ty LOOK)as IX.
+ assert(TY:ty=vtype\/ty=qtype\/ty=tfloat).
+ { unfold declares in IX;cbn[fn_params fn_vars Source.f_float_quat_vmult]in IX;repeat destruct IX as[IX|IX];try contradiction;injection IX as E T;subst;tauto. }
+ destruct TY as[T|[T|T]];subst ty;apply Mem.valid_access_freeable_any;split;try(exists 0;lia);intros z Z;apply(FREED id b _ LOOK);exact Z. }
+ assert(CT:Context e q v out qi qx qy qz vx vy vz(qparam q v out)md)by(constructor;assumption).
+ destruct(body_summary e md q v out qi qx qy qz vx vy vz DEFS SEP NL CT)as[me[BODY[CTE[HIST[m1[m2[S1[S2[ml S0]]]]]]]]].
+ destruct(free_environment Execution.ge e me SEP(context_free _ _ _ _ _ _ _ _ _ _ _ _ _ CTE))as[mf[FREE[KEEP ACCESS]]].
+ exists mf;split.
+ - change((match Cexec.do_alloc_variables Execution.ge empty_env m declares with(ea,mm)=>match Cexec.sem_bind_parameters Execution.ge PureDenotation.quiet_world ea mm(fn_params Source.f_float_quat_vmult)(Args out q v)with Some bound=>match stmt_eval Execution.ge ea tvoid(fn_body Source.f_float_quat_vmult)bound with Some(oo,body)=>cont_eval Execution.ge ea tvoid Kstop oo body|None=>None end|None=>None end end)=Some(Vundef,mf)).
+ rewrite ALLOC,(Cexec.sem_bind_parameters_complete Execution.ge PureDenotation.quiet_world e ma(fn_params Source.f_float_quat_vmult)(Args out q v)md BIND),BODY;cbn[cont_eval];rewrite FREE;reflexivity.
+ - split.
+ + intros b z n VB BO;erewrite free_environment_bytes_frame by(exact FREE||exact(OUTENV b VB));rewrite(stores_frame e out md me HIST b z n BO(OUTENV b VB)).
+ erewrite Mem.loadbytes_store_other by(exact SV||(left;intro EQ;subst bv;auto));erewrite Mem.loadbytes_store_other by(exact SQ||(left;intro EQ;subst bq;auto));erewrite Mem.loadbytes_store_other by(exact SO||(left;intro EQ;subst bo;auto)).
+ pose proof(allocation_bytes_frame Execution.ge declares empty_env m b z n VB)as H;rewrite ALLOC in H;exact H.
+ + split.
+ * erewrite free_environment_bytes_frame by(exact FREE||exact(OUTENV out VO)).
+ apply(three_stores_bytes ml out Ptrofs.zero _ _ _ me);exists m1,m2;rewrite ?Ptrofs.unsigned_zero;repeat split;auto.
+ * split.
+ -- intros ch b z p A;assert(VB:Mem.valid_block m b)by(eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[exact A|constructor]).
+ apply(ACCESS ch b z p(OUTENV b VB));apply(stores_access _ _ _ _ HIST);eapply Mem.store_valid_access_1;[exact SV|];eapply Mem.store_valid_access_1;[exact SQ|];eapply Mem.store_valid_access_1;[exact SO|].
+ pose proof(allocation_access Execution.ge declares empty_env m ch b z p A)as H;rewrite ALLOC in H;exact H.
+ -- intros ch b z VB BO;rewrite(KEEP ch b z(OUTENV b VB)),(stores_load e out md me HIST ch b z BO(OUTENV b VB)).
+ erewrite Mem.load_store_other by(exact SV||(left;intro EQ;subst bv;auto));erewrite Mem.load_store_other by(exact SQ||(left;intro EQ;subst bq;auto));erewrite Mem.load_store_other by(exact SO||(left;intro EQ;subst bo;auto)).
+ pose proof(allocation_load_frame Execution.ge declares empty_env m ch b z VB)as H;rewrite ALLOC in H;exact H.
+Qed.
+Print Assumptions call_summary.
+
+FILE Frame.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Ctypes Csyntax Csem Cexec.
+From FiveGuidanceEntry Require Import BigstepSupport StackCleanup.
+From FiveQuatInvCompProof Require Import QuatMemory Locals.
+Import ListNotations. Local Open Scope Z_scope.
+Module QE:=FiveQuatInvComp.Execution.
+Lemma q_any_single_store:forall m mf qb qp wb z x,
+ QMemory m qb qp->Mem.valid_access m Mfloat32 wb z Writable->
+ Mem.store Mfloat32 m wb z(Vsingle x)=Some mf->QMemory mf qb qp.
+Proof.
+ intros m mf qb qp wb z x QM VA ST;constructor;[exact(q_bound _ _ _ QM)| |].
+ - intros;eapply Mem.store_valid_access_1;[exact ST|eapply q_write;eauto].
+ - intros i I;destruct(peq qb wb)as[EQ|NE].
+   + subst wb;destruct(Z.eq_dec(offset qp i)z)as[EQ|NE].
+     * exists x;rewrite EQ;erewrite Mem.load_store_same by exact ST;reflexivity.
+     * destruct(q_read _ _ _ QM i I)as[y LD];exists y.
+       erewrite Mem.load_store_other;[exact LD|exact ST|right].
+       pose proof(proj2(q_write _ _ _ QM i I))as A.
+       pose proof(proj2 VA)as B.
+       destruct A as[k A];destruct B as[l B];cbn[align_chunk size_chunk]in *;lia.
+   + destruct(q_read _ _ _ QM i I)as[y LD];exists y.
+     erewrite Mem.load_store_other;[exact LD|exact ST|left;exact NE].
+Qed.
+Record Except(original:mem)(target:block)(mf:mem):Prop:={
+ ex_access:forall ch b z p,Mem.valid_access original ch b z p->Mem.valid_access mf ch b z p;
+ ex_load:forall ch b z,b<>target->Mem.valid_access original ch b z Readable->Mem.load ch mf b z=Mem.load ch original b z;
+ ex_quat:forall b p,QMemory original b p->QMemory mf b p
+}.
+Lemma except_refl:forall m b,Except m b m.
+Proof. intros;constructor;auto. Qed.
+Lemma except_of_frame:forall m b mf,Frame m mf->Except m b mf.
+Proof. intros m b mf F;constructor;intros;eauto using frame_access,frame_load,q_after_frame. Qed.
+Lemma except_trans:forall m b ma mf,Except m b ma->Except ma b mf->Except m b mf.
+Proof.
+ intros m b ma mf A B;constructor;intros;eauto using ex_access,ex_quat.
+ rewrite(ex_load _ _ _ B _ _ _ H(ex_access _ _ _ A _ _ _ _ H0));eapply ex_load;eauto.
+Qed.
+Lemma except_frame_right:forall m b ma mf,Except m b ma->Frame ma mf->Except m b mf.
+Proof. intros;eapply except_trans;[exact H|apply except_of_frame;exact H0]. Qed.
+Lemma except_store:forall m b mf z x,
+ Mem.valid_access m Mfloat32 b z Writable->
+ Mem.store Mfloat32 m b z(Vsingle x)=Some mf->Except m b mf.
+Proof.
+ intros;constructor;intros.
+ - eapply Mem.store_valid_access_1;eauto.
+ - erewrite Mem.load_store_other;[reflexivity|eassumption|left;assumption].
+ - eapply q_any_single_store;eauto.
+Qed.
+Lemma except_store_trans:forall original b m mf z x,
+ Except original b m->Mem.valid_access m Mfloat32 b z Writable->
+ Mem.store Mfloat32 m b z(Vsingle x)=Some mf->Except original b mf.
+Proof. intros;eapply except_trans;[eassumption|eapply except_store;eauto]. Qed.
+Lemma frame_fresh_store:forall original m mf ch b z v,
+ Frame original m->~Mem.valid_block original b->
+ Mem.store ch m b z v=Some mf->Frame original mf.
+Proof.
+ intros original m mf ch b z v F FRESH ST;constructor;intros.
+ - eapply Mem.store_valid_access_1;[exact ST|eapply frame_access;eauto].
+ - erewrite Mem.load_store_other;[eapply frame_load;eauto|exact ST|left].
+   intro EQ;subst b0;apply FRESH;eapply access_valid;eauto.
+Qed.
+Lemma locals_access:forall original e m mf vars,
+ Locals original e m vars->access_preserved m mf->Locals original e mf vars.
+Proof.
+ intros original e m mf vars L A;constructor.
+ - exact(loc_sep _ _ _ _ L).
+ - intros id b ty LOOK;eapply range_perm_access_preserved;[exact A|eapply loc_free;eauto].
+ - exact(loc_fresh _ _ _ _ L).
+ - exact(loc_none _ _ _ _ L).
+Qed.
+Lemma free_except:forall original b e m vars,
+ Locals original e m vars->Except original b m->
+ exists mf,Mem.free_list m(blocks_of_env QE.ge e)=Some mf/\Except original b mf.
+Proof.
+ intros original b e m vars L F.
+ destruct(free_environment QE.ge e m(loc_sep _ _ _ _ L)(loc_free _ _ _ _ L))as[mf[FREE[LOAD ACCESS]]].
+ exists mf;split;[exact FREE|];constructor.
+ - intros ch bb z perm VA;apply ACCESS.
+   + apply(loc_fresh _ _ _ _ L bb(access_valid _ _ _ _ _ VA)).
+   + exact(ex_access _ _ _ F _ _ _ _ VA).
+ - intros ch bb z NE VA.
+   rewrite(LOAD ch bb z(loc_fresh _ _ _ _ L bb(access_valid _ _ _ _ _ VA))).
+   eapply ex_load;eauto.
+ - intros bb p QM;pose proof(ex_quat _ _ _ F bb p QM)as CUR.
+   assert(OUT:forall id ty,e!id=Some(bb,ty)->False).
+   { apply(loc_fresh _ _ _ _ L bb(q_valid _ _ _ QM)). }
+   constructor;[exact(q_bound _ _ _ CUR)| |].
+   + intros i I;apply ACCESS;[exact OUT|eapply q_write;eauto].
+   + intros i I;destruct(q_read _ _ _ CUR i I)as[x LD];exists x;rewrite(LOAD Mfloat32 bb(offset p i)OUT);exact LD.
+Qed.
+Print Assumptions q_any_single_store.
+Print Assumptions free_except.
+
+FILE QuatMemory.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Errors Maps Integers Floats AST Values Memory Memdata Events Ctypes Cop Csyntax Csyntaxdefs Csem Cexec.
+From FiveQuatInvComp Require Import Source Execution.
+From FiveGuidanceEntry Require Import BigstepSupport FunctionAllocation StackCleanup.
+From FiveGuidanceAllocation Require Import StackAllocation.
+From FiveGuidanceSoftwareProof Require Import LocalMemory.
+From PprzTrigRelationSupport Require Import PureEval.
+Import ListNotations.
+Local Open Scope Z_scope.
+Module QS := FiveQuatInvComp.Source.
+Module QE := FiveQuatInvComp.Execution.
+Definition base := Ptrofs.unsigned.
+Definition qtype := Tstruct QS._FloatQuat noattr.
+Definition qptr := tptr qtype.
+Definition offset(p:ptrofs)(i:nat) := base p + 4*Z.of_nat i.
+Definition field_id(i:nat):ident := match i with 0%nat=>QS._qi|1%nat=>QS._qx|2%nat=>QS._qy|_=>QS._qz end.
+Definition qread := Evalof(Evar QS._q qptr)qptr.
+Definition field(i:nat) := Efield(Evalof(Ederef qread qtype)qtype)(field_id i)tfloat.
+Record Frame(m mf:mem):Prop := {
+ frame_access:forall ch b ofs perm,Mem.valid_access m ch b ofs perm->Mem.valid_access mf ch b ofs perm;
+ frame_load:forall ch b ofs,Mem.valid_access m ch b ofs Readable->Mem.load ch mf b ofs=Mem.load ch m b ofs
+}.
+Lemma frame_refl:forall m,Frame m m.
+Proof. intros;constructor;auto. Qed.
+Lemma frame_trans:forall m ma mf,Frame m ma->Frame ma mf->Frame m mf.
+Proof. intros m ma mf A B;constructor;intros;eauto using frame_access.
+ rewrite(frame_load _ _ B _ _ _ (frame_access _ _ A _ _ _ _ H));eapply frame_load;eauto.
+Qed.
+Lemma access_valid:forall m ch b z p,Mem.valid_access m ch b z p->Mem.valid_block m b.
+Proof. intros;eapply Mem.valid_access_valid_block;eapply Mem.valid_access_implies;[exact H|constructor]. Qed.
+Record QMemory(m:mem)(b:block)(p:ptrofs):Prop := {
+ q_bound:base p+16<=Ptrofs.modulus;
+ q_write:forall i,(i<4)%nat->Mem.valid_access m Mfloat32 b(offset p i)Writable;
+ q_read:forall i,(i<4)%nat->exists x,Mem.load Mfloat32 m b(offset p i)=Some(Vsingle x)
+}.
+Lemma q_valid:forall m b p,QMemory m b p->Mem.valid_block m b.
+Proof. intros m b p M;pose proof(q_write m b p M 0%nat ltac:(lia))as W;exact(access_valid _ _ _ _ _ W). Qed.
+Lemma q_after_frame:forall m mf b p,Frame m mf->QMemory m b p->QMemory mf b p.
+Proof.
+ intros m mf b p F M;constructor;[exact(q_bound _ _ _ M)| |].
+ - intros;eapply frame_access;[exact F|eapply q_write;eauto].
+ - intros i I;destruct(q_read _ _ _ M i I)as[x LD];exists x.
+   rewrite(frame_load _ _ F Mfloat32 b(offset p i));[exact LD|].
+   eapply Mem.valid_access_implies;[eapply q_write;eauto|constructor].
+Qed.
+Lemma q_after_store:forall m mf b p i x,QMemory m b p->(i<4)%nat->
+ Mem.store Mfloat32 m b(offset p i)(Vsingle x)=Some mf->QMemory mf b p.
+Proof.
+ intros m mf b p i x M I ST;constructor;[exact(q_bound _ _ _ M)| |].
+ - intros;eapply Mem.store_valid_access_1;[exact ST|eapply q_write;eauto].
+ - intros j J;destruct(Nat.eq_dec i j)as[EQ|NE].
+   + subst j;exists x;erewrite Mem.load_store_same by exact ST;reflexivity.
+   + destruct(q_read _ _ _ M j J)as[y LD];exists y.
+     erewrite Mem.load_store_other;[exact LD|exact ST|].
+     right;unfold offset.
+     destruct i as[|[|[|[|i]]]],j as[|[|[|[|j]]]];cbn in *;try lia.
+Qed.
+Lemma address_unsigned:forall p i,(i<4)%nat->base p+16<=Ptrofs.modulus->
+ Ptrofs.unsigned(Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)))=offset p i.
+Proof.
+ intros p i I B.
+ assert(K:0<=4*Z.of_nat i<=12)by lia.
+ assert(U:Ptrofs.unsigned(Ptrofs.repr(4*Z.of_nat i))=4*Z.of_nat i).
+ { apply Ptrofs.unsigned_repr;change(0<=4*Z.of_nat i<=18446744073709551615);lia. }
+ unfold Ptrofs.add,offset,base;rewrite U;apply Ptrofs.unsigned_repr.
+ unfold base in B;change(Ptrofs.unsigned p+16<=18446744073709551616)in B.
+ pose proof(Ptrofs.unsigned_range p)as P;change(0<=Ptrofs.unsigned p<18446744073709551616)in P.
+ change(0<=Ptrofs.unsigned p+4*Z.of_nat i<=18446744073709551615);lia.
+Qed.
+Lemma pointer_read:forall e m bp b p,
+ e!QS._q=Some(bp,qptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ PureEval.pure_rval QE.ge e m qread=Some(Vptr b p).
+Proof.
+ intros;eapply LocalMemory.read_scalar_local with(b:=bp)(ch:=Mint64);eauto;reflexivity.
+Qed.
+Lemma field_location:forall e m bp b p i,
+ e!QS._q=Some(bp,qptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->(i<4)%nat->
+ PureEval.pure_lval QE.ge e m(field i)=Some(b,Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)),Full).
+Proof.
+ intros e m bp b p i LOOK LOAD I.
+ assert(P:PureEval.pure_rval QE.ge e m qread=Some(Vptr b p))by(eapply pointer_read;eauto).
+ assert(D:Cexec.do_deref_loc QE.ge PureEval.quiet_world qtype m b p Full=Some(PureEval.quiet_world,E0,Vptr b p)).
+ { apply Cexec.do_deref_loc_complete;[apply deref_loc_copy;reflexivity|constructor]. }
+ assert(DP:Cexec.do_deref_loc QE.ge PureEval.quiet_world qptr m bp Ptrofs.zero Full=Some(PureEval.quiet_world,E0,Vptr b p)).
+ { apply Cexec.do_deref_loc_complete;[|constructor].
+   eapply deref_loc_value with(chunk:=Mint64);[reflexivity|reflexivity|].
+   unfold Mem.loadv;rewrite Ptrofs.unsigned_zero.
+   rewrite zle_true;[exact LOAD|change(8<=18446744073709551616);lia]. }
+ unfold field;cbn[PureEval.pure_lval PureEval.pure_rval].
+ fold (PureEval.pure_rval QE.ge e m).
+ rewrite P;cbn[typeof];repeat rewrite dec_eq_true;rewrite D.
+ destruct i as[|[|[|[|i]]]];try lia;reflexivity.
+Qed.
+Lemma field_read:forall e m bp b p i x,
+ e!QS._q=Some(bp,qptr)->Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ (i<4)%nat->base p+16<=Ptrofs.modulus->
+ Mem.load Mfloat32 m b(offset p i)=Some(Vsingle x)->
+ PureEval.pure_rval QE.ge e m(Evalof(field i)tfloat)=Some(Vsingle x).
+Proof.
+ intros e m bp b p i x LOOK PTR I BOUND LOAD.
+ eapply LocalMemory.read_location_rvalue with(ch:=Mfloat32)(b:=b)(ofs:=Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)));try reflexivity.
+ - eapply field_location;eauto.
+ - unfold Mem.loadv;rewrite address_unsigned by assumption.
+   rewrite zle_true;[exact LOAD|].
+   cbn[size_chunk];unfold offset;destruct i as[|[|[|[|i]]]];cbn in *;try lia.
+Qed.
+Print Assumptions field_read.
+

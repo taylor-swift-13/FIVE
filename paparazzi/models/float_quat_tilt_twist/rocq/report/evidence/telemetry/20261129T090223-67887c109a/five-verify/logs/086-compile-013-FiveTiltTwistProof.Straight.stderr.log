@@ -1,0 +1,35 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/development/013/FiveTiltTwistProof/Straight.v", line 30, characters 66-67:
+Error:
+In environment
+a, b : statement
+H : Straight a
+H0 : Straight b
+IHStraight1 :
+  forall (ge : genv) (Q : val -> mem -> Prop) (f : function) 
+    (e : env) (k : cont) (m mf : mem),
+  stmt_eval ge e (fn_return f) a m = Some (Nnormal, mf) ->
+  total ge Q (State f Sskip k e mf) -> total ge Q (State f a k e m)
+IHStraight2 :
+  forall (ge : genv) (Q : val -> mem -> Prop) (f : function) 
+    (e : env) (k : cont) (m mf : mem),
+  stmt_eval ge e (fn_return f) b m = Some (Nnormal, mf) ->
+  total ge Q (State f Sskip k e mf) -> total ge Q (State f b k e m)
+ge : genv
+Q : val -> mem -> Prop
+f : function
+e : env
+k : cont
+m, mf : mem
+oo : normal_outcome
+mm : mem
+A : stmt_eval ge e (fn_return f) a m = Some (oo, mm)
+EV :
+  match oo with
+  | Nnormal => stmt_eval ge e (fn_return f) b mm
+  | Nreturn v => Some (Nreturn v, mm)
+  end = Some (Nnormal, mf)
+END : total ge Q (State f Sskip k e mf)
+The term "A" has type "stmt_eval ge e (fn_return f) a m = Some (oo, mm)"
+while it is expected to have type
+ "stmt_eval ?ge ?e ?ret b ?m = Some (oo, ?mf)".
+

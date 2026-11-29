@@ -1,0 +1,12 @@
+from pathlib import Path
+d=Path('paparazzi/models/variance_f/rocq/support')
+p=d/'Expr.v';s=p.read_text().replace('From PprzTrigInitSupport Require Import Control.','From PprzTrigInitSupport Require Import Control.\nFrom FiveGuidanceEntry Require Import StackCleanup.')
+s=s.replace('eapply ctx_rep;[exact C|exact LP|];destruct ID','eapply(ctx_rep _ _ _ _ _ C id bp Ptr(Vptr b p));[exact LP|];destruct ID')
+s=s.replace('eapply ctx_rep;[exact C|exact LI|];reflexivity.','eapply(ctx_rep _ _ _ _ _ C QS._i bi tuint(Vint(Int.repr i)));[exact LI|reflexivity].')
+p.write_text(s)
+p=d/'Steps.v';s=p.read_text().replace('destruct(store_context _ _ _ _ _ _ _ _ _ _ C LOOK eq_refl eq_refl eq_refl)as[mf[ST CT]].','destruct(store_context old e m DS rr id slot tfloat Mfloat32(Vsingle Float32.zero)C LOOK eq_refl eq_refl eq_refl)as[mf[ST CT]].',1)
+s=s.replace('destruct(store_context _ _ _ _ _ _ _ _ _ _ C LOOK eq_refl eq_refl eq_refl)as[mf[ST CT]].','destruct(store_context old e m DS(rho b p i)id slot tfloat Mfloat32(Vsingle Float32.zero)C LOOK eq_refl eq_refl eq_refl)as[mf[ST CT]].')
+s=s.replace('eapply ctx_rep;[exact C|exact LOOK|exact VAL]','exact(ctx_rep _ _ _ _ _ C id slot tfloat(Vsingle Float32.zero)LOOK VAL)')
+s=s.replace('by(eapply ctx_rep;[exact C|exact LOOK|reflexivity]).','by(eapply(ctx_rep _ _ _ _ _ C QS._i slot tuint(Vint(Int.repr i)));[exact LOOK|reflexivity]).')
+p.write_text(s)
+print('Instantiated chunk/type projections explicitly for pointer and uint slots.')

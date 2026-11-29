@@ -1,0 +1,25 @@
+COPY_SOURCE  {|
+  fn_return := (tptr tvoid);
+  fn_callconv := cc_default;
+  fn_params := ((_dst, (tptr tvoid)) :: (_src, (tptr tvoid)) ::
+                (_size, tulong) :: nil);
+  fn_vars := nil;
+  fn_body :=
+(Ssequence
+  (Sdo (Ecast (Evalof (Evar _size tulong) tulong) tvoid))
+  (Ssequence
+    (Sdo (Eassign
+           (Ederef
+             (Ecast (Evalof (Evar _dst (tptr tvoid)) (tptr tvoid))
+               (tptr (Tstruct _FloatRMat noattr)))
+             (Tstruct _FloatRMat noattr))
+           (Evalof
+             (Ederef
+               (Ecast (Evalof (Evar _src (tptr tvoid)) (tptr tvoid))
+                 (tptr (Tstruct _FloatRMat noattr)))
+               (Tstruct _FloatRMat noattr)) (Tstruct _FloatRMat noattr))
+           (Tstruct _FloatRMat noattr)))
+    (Sreturn (Some (Evalof (Evar _dst (tptr tvoid)) (tptr tvoid))))))
+|}.
+
+

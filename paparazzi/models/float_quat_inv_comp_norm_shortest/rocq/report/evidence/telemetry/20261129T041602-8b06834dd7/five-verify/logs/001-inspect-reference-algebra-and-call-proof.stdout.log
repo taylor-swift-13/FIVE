@@ -1,0 +1,562 @@
+FILE Algebra.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy.
+From PprzTrigRelationSupport Require Import Total PureEval.
+From PprzTrigInitSupport Require Import Control.
+From FiveQuatCompProof Require Import QuatMemory Locals Frame Pointers Fields.
+Import ListNotations. Local Open Scope nat_scope.
+Module QS:=FiveQuatComp.Source.
+Module QE:=FiveQuatComp.Execution.
+Definition sequence4(a:nat->expr):=
+ Ssequence(Sdo(a 0))(Ssequence(Sdo(a 1))(Ssequence(Sdo(a 2))(Sdo(a 3)))).
+Lemma sequence4_total:forall original e m xs target id p rhs Q f k,
+ Context original e m xs target->In(id,(target,p))xs->
+ (forall i,(i<4)%nat->Formula xs(rhs i))->
+ (forall mf,Context original e mf xs target->Total.total QE.ge Q(State f Sskip k e mf))->
+ Total.total QE.ge Q(State f(sequence4(fun i=>Eassign(at_field id i)(rhs i)tfloat))k e m).
+Proof.
+ intros original e m xs target id p rhs Q f k C IN FORM END.
+ unfold sequence4;apply Control.sequence_total.
+ eapply assignment_total;[exact C|exact IN|lia|apply FORM;lia|].
+ intros m1 C1;apply Control.skip_sequence_total;apply Control.sequence_total.
+ eapply assignment_total;[exact C1|exact IN|lia|apply FORM;lia|].
+ intros m2 C2;apply Control.skip_sequence_total;apply Control.sequence_total.
+ eapply assignment_total;[exact C2|exact IN|lia|apply FORM;lia|].
+ intros m3 C3;apply Control.skip_sequence_total.
+ eapply assignment_total;[exact C3|exact IN|lia|apply FORM;lia|exact END].
+Qed.
+Lemma finish_context:forall original e m xs target Q f base,
+ Context original e m xs target->is_call_cont base->
+ (forall mf,Except original target mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+ Total.total QE.ge Q(State f Sskip base e m).
+Proof.
+ intros original e m xs target Q f base C BASE END.
+ destruct(free_except original target e m(vars xs)(ctx_locals _ _ _ _ _ C)(ctx_frame _ _ _ _ _ C))as[mf[FREE FR]].
+ eapply Control.skip_call_total;[exact BASE|exact FREE|apply END;exact FR].
+Qed.
+Definition comp_inputs bo po ba pa bb pb:Inputs:=
+ [(QS._a2c,(bo,po));(QS._a2b,(ba,pa));(QS._b2c,(bb,pb))].
+Definition av i:=Evalof(at_field QS._a2b i)tfloat.
+Definition bv i:=Evalof(at_field QS._b2c i)tfloat.
+Definition mul a b:=Ebinop Omul a b tfloat.
+Definition add a b:=Ebinop Oadd a b tfloat.
+Definition sub a b:=Ebinop Osub a b tfloat.
+Definition comp_rhs(i:nat):=
+ match i with
+ |0%nat=>sub(sub(sub(mul(av 0)(bv 0))(mul(av 1)(bv 1)))(mul(av 2)(bv 2)))(mul(av 3)(bv 3))
+ |1%nat=>sub(add(add(mul(av 0)(bv 1))(mul(av 1)(bv 0)))(mul(av 2)(bv 3)))(mul(av 3)(bv 2))
+ |2%nat=>add(add(sub(mul(av 0)(bv 2))(mul(av 1)(bv 3)))(mul(av 2)(bv 0)))(mul(av 3)(bv 1))
+ |_=>add(sub(add(mul(av 0)(bv 3))(mul(av 1)(bv 2)))(mul(av 2)(bv 1)))(mul(av 3)(bv 0))
+ end.
+Lemma comp_body:fn_body QS.f_float_quat_comp=
+ sequence4(fun i=>Eassign(at_field QS._a2c i)(comp_rhs i)tfloat).
+Proof. reflexivity. Qed.
+Ltac solve_formula:=
+ repeat first[
+ apply form_neg |
+ eapply form_bin;[cbn;tauto| |] |
+ eapply form_field;[cbn;auto|lia]
+ ].
+Lemma comp_formula:forall bo po ba pa bb pb i,(i<4)%nat->
+ Formula(comp_inputs bo po ba pa bb pb)(comp_rhs i).
+Proof.
+ intros;destruct i as[|[|[|[|i]]]];try lia;
+ unfold comp_rhs,av,bv,mul,add,sub,comp_inputs;solve_formula.
+Qed.
+Theorem comp_total:forall original bo po ba pa bb pb,
+ QMemory original bo po->QMemory original ba pa->QMemory original bb pb->
+ forall Q base,is_call_cont base->
+ (forall mf,Except original bo mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+ Total.total QE.ge Q(Callstate(Internal QS.f_float_quat_comp)[Vptr bo po;Vptr ba pa;Vptr bb pb]base original).
+Proof.
+ intros original bo po ba pa bb pb O A B Q base BASE END.
+ assert(OB:Objects original(comp_inputs bo po ba pa bb pb)).
+ { intros id b p[EQ|[EQ|[EQ|BAD]]];try contradiction;inversion EQ;subst;assumption. }
+ destruct(initial_context original(comp_inputs bo po ba pa bb pb)bo OB(q_valid _ _ _ O)
+ ltac:(vm_compute;repeat constructor;simpl;intuition discriminate))as[e[ma[m[AL[BIND C]]]]].
+ eapply Control.internal_function_total with(e:=e)(m1:=ma)(m2:=m).
+ - vm_compute;repeat constructor;simpl;intuition discriminate.
+ - exact AL.
+ - exact BIND.
+ - rewrite comp_body;eapply sequence4_total.
+   + exact C.
+   + left;reflexivity.
+   + apply comp_formula.
+   + intros mf CF;eapply finish_context;[exact CF|exact BASE|exact END].
+Qed.
+Definition wrap_inputs b p:Inputs:=[(QS._q,(b,p))].
+Definition qv i:=Evalof(at_field QS._q i)tfloat.
+Definition wrap_rhs i:=Eunop Oneg(qv i)tfloat.
+Definition wrap_test:=Ebinop Olt(qv 0)(Eval(Vfloat(Float.of_bits(Int64.repr 0)))tdouble)tint.
+Definition wrap_yes:=sequence4(fun i=>Eassign(at_field QS._q i)(wrap_rhs i)tfloat).
+Lemma wrap_body:fn_body QS.f_float_quat_wrap_shortest=Sifthenelse wrap_test wrap_yes Sskip.
+Proof. reflexivity. Qed.
+Lemma pure_binary:forall e m op a b ty va vb,
+ pure_rval QE.ge e m a=Some va->pure_rval QE.ge e m b=Some vb->
+ pure_rval QE.ge e m(Ebinop op a b ty)=sem_binary_operation QE.ge op va(typeof a)vb(typeof b)m.
+Proof. intros;cbn[pure_rval];fold(pure_rval QE.ge e m);rewrite H,H0;reflexivity. Qed.
+Lemma wrap_test_eval:forall original e m b p,Context original e m(wrap_inputs b p)b->
+ exists choice,pure_rval QE.ge e m wrap_test=Some(Val.of_bool choice).
+Proof.
+ intros original e m b p C.
+ destruct(ctx_rep _ _ _ _ _ C QS._q b p ltac:(left;reflexivity))as[bp[LOOK PTR]].
+ pose proof(ctx_objects _ _ _ _ _ C QS._q b p ltac:(left;reflexivity))as QM.
+ destruct(q_read _ _ _ QM 0 ltac:(lia))as[x LD].
+ assert(R:pure_rval QE.ge e m(qv 0)=Some(Vsingle x)).
+ { unfold qv;eapply Fields.read;eauto using q_bound;lia. }
+ exists(Float.cmp Clt(Float.of_single x)(Float.of_bits(Int64.repr 0))).
+ unfold wrap_test;rewrite pure_binary with(va:=Vsingle x)(vb:=Vfloat(Float.of_bits(Int64.repr 0)));try reflexivity;exact R.
+Qed.
+Theorem wrap_total:forall original b p,QMemory original b p->
+ forall Q base,is_call_cont base->
+ (forall mf,Except original b mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+ Total.total QE.ge Q(Callstate(Internal QS.f_float_quat_wrap_shortest)[Vptr b p]base original).
+Proof.
+ intros original b p QM Q base BASE END.
+ assert(OB:Objects original(wrap_inputs b p)).
+ { intros id bb pp[EQ|BAD];try contradiction;inversion EQ;subst;exact QM. }
+ destruct(initial_context original(wrap_inputs b p)b OB(q_valid _ _ _ QM)
+ ltac:(vm_compute;repeat constructor;simpl;intuition discriminate))as[e[ma[m[AL[BIND C]]]]].
+ eapply Control.internal_function_total with(e:=e)(m1:=ma)(m2:=m).
+ - vm_compute;repeat constructor;simpl;intuition discriminate.
+ - exact AL.
+ - exact BIND.
+ - rewrite wrap_body;destruct(wrap_test_eval _ _ _ _ _ C)as[choice TEST].
+   eapply Control.if_pure_total with(v:=Val.of_bool choice)(choice:=choice).
+   + reflexivity.
+   + exact TEST.
+   + destruct choice;reflexivity.
+   + destruct choice.
+     * unfold wrap_yes;eapply sequence4_total.
+       -- exact C.
+       -- left;reflexivity.
+       -- intros i I;unfold wrap_rhs,qv;apply form_neg;eapply form_field;[left;reflexivity|exact I].
+       -- intros mf CF;eapply finish_context;[exact CF|exact BASE|exact END].
+     * eapply finish_context;[exact C|exact BASE|exact END].
+Qed.
+Print Assumptions comp_total.
+Print Assumptions wrap_total.
+
+FILE Body.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy.
+From PprzTrigRelationSupport Require Import Total PureEval.
+From PprzTrigInitSupport Require Import Control.
+From FiveStabEulerSupport Require Import CallPrefix.
+From FiveGuidanceAllOrder Require Import AtomicDenotation.
+From FiveGuidanceSoftwareProof Require Import LocalMemory.
+From FiveQuatCompProof Require Import QuatMemory Locals Norm Atomic CallAssign Frame.
+Import ListNotations.
+Local Open Scope Z_scope.
+Module QS:=FiveQuatComp.Source.
+Module QE:=FiveQuatComp.Execution.
+Local Transparent QE.ge.
+Definition norm_ty:=Tfunction[qptr]tfloat cc_default.
+Definition norm_rf:=Evalof(Evar QS._float_quat_norm norm_ty)norm_ty.
+Definition norm_call:=Ecall norm_rf(Econs qread Enil)tfloat.
+Definition nr:=Evalof(Evar QS._qnorm tfloat)tfloat.
+Definition update i:=Eassign(field i)(Ebinop Odiv(Evalof(field i)tfloat)nr tfloat)tfloat.
+Definition updates:=Ssequence(Sdo(update 0))(Ssequence(Sdo(update 1))(Ssequence(Sdo(update 2))(Sdo(update 3)))).
+Definition test:=Ebinop Ogt nr(Eval(Vsingle(Float32.of_bits(Int.repr 8388608)))tfloat)tint.
+Definition tail:=Sifthenelse test updates Sskip.
+Lemma body_shape:fn_body QS.f_float_quat_normalize=
+ Ssequence(Sdo(Eassign(Evar QS._qnorm tfloat)norm_call tfloat))tail.
+Proof. reflexivity. Qed.
+Record Live(original:mem)(e:env)(m:mem)(bp bn b:block)(p:ptrofs)(r:float32):Prop:={
+ live_locals:Locals original e m(decls true);
+ live_q:QMemory m b p;
+ live_qlook:e!QS._q=Some(bp,qptr);
+ live_nlook:e!QS._qnorm=Some(bn,tfloat);
+ live_ptr:Mem.load Mint64 m bp 0=Some(Vptr b p);
+ live_norm:Mem.load Mfloat32 m bn 0=Some(Vsingle r);
+ live_original:Mem.valid_block original b;
+ live_frame:Except original b m
+}.
+Lemma live_store:forall original e m bp bn b p r i x mf,
+ Live original e m bp bn b p r->(i<4)%nat->
+ Mem.store Mfloat32 m b(offset p i)(Vsingle x)=Some mf->
+ Live original e mf bp bn b p r.
+Proof.
+ intros original e m bp bn b p r i x mf L I ST.
+ assert(BP:b<>bp).
+ { intro E;subst bp;exact(loc_fresh _ _ _ _ (live_locals _ _ _ _ _ _ _ _ L) b(live_original _ _ _ _ _ _ _ _ L) QS._q qptr(live_qlook _ _ _ _ _ _ _ _ L)). }
+ assert(BN:b<>bn).
+ { intro E;subst bn;exact(loc_fresh _ _ _ _ (live_locals _ _ _ _ _ _ _ _ L) b(live_original _ _ _ _ _ _ _ _ L) QS._qnorm tfloat(live_nlook _ _ _ _ _ _ _ _ L)). }
+ constructor;eauto using live_qlook,live_nlook,live_original.
+ - eapply locals_store;eauto using live_locals.
+ - eapply q_after_store;eauto using live_q.
+ - erewrite Mem.load_store_other;[eapply live_ptr;eauto|exact ST|left;congruence].
+ - erewrite Mem.load_store_other;[eapply live_norm;eauto|exact ST|left;congruence].
+ - eapply except_store_trans;[eapply live_frame;eauto|eapply q_write;[eapply live_q;eauto|exact I]|exact ST].
+Qed.
+Lemma update_eval:forall original e m bp bn b p r i,
+ Live original e m bp bn b p r->(i<4)%nat->
+ exists mf v,atomic_eval QE.ge e m(update i)=Some(v,mf)/\Live original e mf bp bn b p r.
+Proof.
+ intros original e m bp bn b p r i L I.
+ pose proof(live_q _ _ _ _ _ _ _ _ L)as QM.
+ destruct(q_read _ _ _ QM i I)as[x RD].
+ assert(PL:pure_lval QE.ge e m(field i)=Some(b,Ptrofs.add p(Ptrofs.repr(4*Z.of_nat i)),Full)).
+ { eapply field_location;eauto using live_qlook,live_ptr. }
+ assert(R:pure_rval QE.ge e m(Ebinop Odiv(Evalof(field i)tfloat)nr tfloat)=Some(Vsingle(Float32.div x r))).
+ { rewrite Norm.float_bin with(x:=x)(y:=r);try reflexivity.
+   - eapply field_read;eauto using live_qlook,live_ptr,q_bound.
+   - unfold nr;eapply LocalMemory.read_scalar_local with(ch:=Mfloat32);try reflexivity;eauto using live_nlook,live_norm. }
+ destruct(Mem.valid_access_store m Mfloat32 b(offset p i)(Vsingle(Float32.div x r))(q_write _ _ _ QM i I))as[mf ST].
+ exists mf,(Vsingle(Float32.div x r));split;[|eapply live_store;eauto].
+ unfold update;cbn[atomic_eval typeof];rewrite dec_eq_true.
+ change(PureEval.pure_lval QE.ge e m(field i))with(PureDenotation.pure_lval QE.ge e m(field i))in PL.
+ rewrite PL.
+ change(PureDenotation.pure_rval QE.ge e m(Ebinop Odiv(Evalof(field i)tfloat)nr tfloat)=Some(Vsingle(Float32.div x r)))in R.
+ rewrite R;cbn[commit typeof field].
+ cbv[Cexec.do_assign_loc tfloat noattr access_mode type_is_volatile attr_of_type attr_volatile Mem.storev].
+ rewrite address_unsigned by(eauto using q_bound).
+ rewrite CallAssign.same_float_cast.
+ rewrite zle_true;[rewrite ST;reflexivity|].
+ cbn[size_chunk];unfold offset;pose proof(q_bound _ _ _ QM);lia.
+Qed.
+Lemma update_total:forall original e m bp bn b p r i Q k,
+ Live original e m bp bn b p r->(i<4)%nat->
+ (forall mf,Live original e mf bp bn b p r->Total.total QE.ge Q(State QS.f_float_quat_normalize Sskip k e mf))->
+ Total.total QE.ge Q(State QS.f_float_quat_normalize(Sdo(update i))k e m).
+Proof.
+ intros;destruct(update_eval _ _ _ _ _ _ _ _ _ H H0)as[mf[v[EV L]]].
+ apply Control.do_total;eapply Atomic.atomic_do_prefix_total;[|exact EV|apply H1;exact L].
+ unfold update,field,nr,qread;reflexivity.
+Qed.
+Theorem tail_total:forall original e m bp bn b p r Q base,
+ Live original e m bp bn b p r->is_call_cont base->
+ (forall mf,Except original b mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+ Total.total QE.ge Q(State QS.f_float_quat_normalize tail base e m).
+Proof.
+ intros original e m bp bn b p r Q base L BASE END.
+ assert(FIN:forall mf,Live original e mf bp bn b p r->
+ Total.total QE.ge Q(State QS.f_float_quat_normalize Sskip base e mf)).
+ { intros mf LF;destruct(free_except original b e mf(decls true)(live_locals _ _ _ _ _ _ _ _ LF)(live_frame _ _ _ _ _ _ _ _ LF))as[fin[FREE FR]].
+   eapply Control.skip_call_total;[exact BASE|exact FREE|apply END;exact FR]. }
+ assert(TEST:pure_rval QE.ge e m test=
+ Some(Val.of_bool(Float32.cmp Cgt r(Float32.of_bits(Int.repr 8388608))))).
+ { unfold test;rewrite Norm.float_bin with(x:=r)(y:=Float32.of_bits(Int.repr 8388608));try reflexivity.
+   unfold nr;eapply LocalMemory.read_scalar_local with(ch:=Mfloat32);try reflexivity;eauto using live_nlook,live_norm. }
+ unfold tail;eapply Control.if_pure_total with(v:=Val.of_bool(Float32.cmp Cgt r(Float32.of_bits(Int.repr 8388608))))
+ (choice:=Float32.cmp Cgt r(Float32.of_bits(Int.repr 8388608))).
+ - reflexivity.
+ - exact TEST.
+ - destruct(Float32.cmp Cgt r(Float32.of_bits(Int.repr 8388608)));reflexivity.
+ - destruct(Float32.cmp Cgt r(Float32.of_bits(Int.repr 8388608))).
+   + unfold updates;apply Control.sequence_total.
+     eapply update_total;[exact L|lia|];intros m1 L1;apply Control.skip_sequence_total;apply Control.sequence_total.
+     eapply update_total;[exact L1|lia|];intros m2 L2;apply Control.skip_sequence_total;apply Control.sequence_total.
+     eapply update_total;[exact L2|lia|];intros m3 L3;apply Control.skip_sequence_total.
+     eapply update_total;[exact L3|lia|];exact FIN.
+   + apply FIN;exact L.
+Qed.
+Definition local_slot(id:ident)(bb:block)(a:expr):Prop:=a=Evar id tfloat\/a=Eloc bb Ptrofs.zero Full tfloat.
+Lemma local_slot_data:forall e m id bb,e!id=Some(bb,tfloat)->forall lhs,local_slot id bb lhs->
+ simple lhs=true/\typeof lhs=tfloat/\forall mf,Frame m mf->pure_lval QE.ge e mf lhs=Some(bb,Ptrofs.zero,Full).
+Proof.
+ intros e m id bb LOOK lhs[EQ|EQ];subst lhs;repeat split;try reflexivity;intros.
+ cbn[pure_lval];rewrite LOOK,dec_eq_true;reflexivity.
+Qed.
+Lemma local_slot_lred:forall e m id bb lhs from C a a' mf,
+ e!id=Some(bb,tfloat)->local_slot id bb lhs->context from LV C->from=LV->lhs=C a->lred QE.ge e a m a' mf->mf=m/\local_slot id bb(C a').
+Proof.
+ intros e m id bb lhs from C a a' mf LOOK SLOT CT KIND EQ LR;subst from.
+ destruct SLOT as[SL|SL];subst lhs;inversion CT;subst;cbn in EQ;try discriminate;subst a;inversion LR;subst;try congruence;
+ match goal with H:e!id=Some _|-_=>rewrite LOOK in H;inversion H;subst;split;[reflexivity|right;reflexivity]end.
+Qed.
+Lemma local_slot_rred:forall(e:env)m id bb lhs C a a' t mf,
+ local_slot id bb lhs->context RV LV C->lhs=C a->rred QE.ge a m t a' mf->mf=m/\local_slot id bb(C a').
+Proof. intros e m id bb lhs C a a' t mf[SL|SL]CT EQ RR;subst lhs;inversion CT;subst;cbn in EQ;discriminate. Qed.
+Lemma norm_pure_call:forall original e m bp b p,
+ Locals original e m(decls true)->e!QS._q=Some(bp,qptr)->
+ Mem.load Mint64 m bp 0=Some(Vptr b p)->
+ CallPrefix.pure_call QE.ge e m norm_call(Internal QS.f_float_quat_norm)[Vptr b p]tfloat.
+Proof.
+ intros original e m bp b p L LOOK PTR.
+ unfold CallPrefix.pure_call,norm_call.
+ exists norm_rf,(Econs qread Enil),(Vptr 58%positive Ptrofs.zero),(Econs(Eval(Vptr b p)qptr)Enil).
+ repeat split;try reflexivity.
+ - unfold norm_rf;cbn[pure_rval pure_lval].
+   rewrite(loc_none _ _ _ _ L QS._float_quat_norm ltac:(vm_compute;intuition discriminate)).
+   vm_compute;reflexivity.
+ - cbn[CallPrefix.pure_args];rewrite(pointer_read _ _ _ _ _ LOOK PTR);reflexivity.
+ - eapply red_call with(tyargs:=[qptr])(tyres:=tfloat)(cconv:=cc_default);try reflexivity.
+   constructor;[reflexivity|constructor].
+Qed.
+Theorem normalize_total:forall original b p,QMemory original b p->
+ forall Q base,is_call_cont base->
+ (forall mf,Except original b mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+ Total.total QE.ge Q(Callstate(Internal QS.f_float_quat_normalize)[Vptr b p]base original).
+Proof.
+ intros original b p QM Q base BASE END.
+ destruct(allocate_locals true original b p)as[e[ma[m[bp[AL[BIND[LOOK[PTR[L FRAME]]]]]]]]].
+ assert(QM':QMemory m b p)by(eapply q_after_frame;eauto).
+ assert(NLOOK:exists bn,e!QS._qnorm=Some(bn,tfloat)).
+ { destruct(FiveGuidanceAllocation.StackAllocation.allocated_variable QE.ge(decls true)empty_env original QS._qnorm tfloat(decls_nodup true)ltac:(right;left;reflexivity))as[bn[NL REST]].
+   rewrite AL in NL;exists bn;exact NL. }
+ destruct NLOOK as[bn NLOOK].
+ destruct(Norm.norm_total m b p QM')as[res CALL].
+ eapply Control.internal_function_total with(e:=e)(m1:=ma)(m2:=m).
+ - vm_compute;repeat constructor;simpl;intuition discriminate.
+ - exact AL.
+ - exact BIND.
+ - rewrite body_shape;apply Control.sequence_total;apply Control.do_total.
+   eapply CallAssign.assignment_call_prefix_total with(Slot:=local_slot QS._qnorm bn)(b:=bn)(p:=Ptrofs.zero)
+   (fd:=Internal QS.f_float_quat_norm)(args:=[Vptr b p])(res:=res).
+   + eapply local_slot_data;eauto.
+   + intros;eapply local_slot_lred;eauto.
+   + intros;eapply local_slot_rred;eauto.
+   + exists(Evar QS._qnorm tfloat),norm_call;split;[reflexivity|split;[left;reflexivity|eapply norm_pure_call;eauto]].
+   + rewrite Ptrofs.unsigned_zero;change(4<=18446744073709551616);lia.
+   + exact(CALL Q).
+   + intros mf FR.
+     assert(LF:Locals original e mf(decls true))by(eapply locals_frame;eauto).
+     assert(QF:QMemory mf b p)by(eapply q_after_frame;eauto).
+     assert(WR:Mem.valid_access mf Mfloat32 bn 0 Writable).
+     { constructor;[|exists 0;lia].
+       intros z B;eapply Mem.perm_implies;[eapply(loc_free _ _ _ _ LF QS._qnorm bn tfloat NLOOK);change(0<=z<4);cbn[size_chunk]in B;lia|constructor]. }
+     destruct(Mem.valid_access_store mf Mfloat32 bn 0(Vsingle res)WR)as[ms ST].
+     exists ms;split;[rewrite Ptrofs.unsigned_zero;exact ST|].
+     apply Control.skip_sequence_total;eapply tail_total with(original:=original)(bp:=bp)(bn:=bn)(b:=b)(p:=p)(r:=res);[|exact BASE|exact END].
+     assert(BN:b<>bn).
+     { intro EQ;subst bn;exact(loc_fresh _ _ _ _ L b(q_valid _ _ _ QM) QS._qnorm tfloat NLOOK). }
+     assert(BP:bp<>bn).
+     { intro EQ;subst bn;pose proof(loc_sep _ _ _ _ L QS._q QS._qnorm bp qptr tfloat LOOK NLOOK);vm_compute in H;discriminate. }
+     constructor;eauto using q_valid.
+     * eapply locals_store;eauto.
+     * constructor;[exact(q_bound _ _ _ QF)| |].
+       -- intros;eapply Mem.store_valid_access_1;[exact ST|eapply q_write;eauto].
+       -- intros i I;destruct(q_read _ _ _ QF i I)as[x LD];exists x.
+          erewrite Mem.load_store_other;[exact LD|exact ST|left;congruence].
+     * erewrite Mem.load_store_other;[|exact ST|left;congruence].
+       rewrite(frame_load _ _ FR);[exact PTR|eapply Mem.load_valid_access;exact PTR].
+     * erewrite Mem.load_store_same by exact ST;reflexivity.
+     * apply except_of_frame;eapply frame_fresh_store.
+       -- eapply frame_trans;[exact FRAME|exact FR].
+       -- intro VB;exact(loc_fresh _ _ _ _ L bn VB QS._qnorm tfloat NLOOK).
+       -- exact ST.
+Qed.
+Print Assumptions normalize_total.
+
+FILE Entry.v
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy.
+From PprzTrigRelationSupport Require Import Total PureEval.
+From PprzTrigInitSupport Require Import Control.
+From FiveStabEulerSupport Require Import CallPrefix.
+From FiveQuatCompProof Require Import QuatMemory Locals Frame Pointers Fields Algebra Body.
+Import ListNotations. Local Open Scope nat_scope.
+Module QS:=FiveQuatComp.Source.
+Module QE:=FiveQuatComp.Execution.
+Local Transparent QE.ge.
+Definition argtypes(xs:Inputs):=map(fun _=>qptr)xs.
+Fixpoint arguments(xs:Inputs):exprlist:=
+ match xs with []=>Enil|(id,_)::rest=>Econs(readptr id)(arguments rest)end.
+Fixpoint literals(xs:Inputs):exprlist:=
+ match xs with []=>Enil|(_, (b,p))::rest=>Econs(Eval(Vptr b p)qptr)(literals rest)end.
+Definition call_type xs:=Tfunction(argtypes xs)tvoid cc_default.
+Definition rf fid xs:=Evalof(Evar fid(call_type xs))(call_type xs).
+Definition call_expr fid xs:=Ecall(rf fid xs)(arguments xs)tvoid.
+Lemma arguments_simple:forall xs,CallPrefix.simple_args(arguments xs)=true.
+Proof. induction xs as[|[id[b p]]xs IH];cbn;auto. Qed.
+Lemma arguments_eval:forall xs e m,Rep e m xs->
+ CallPrefix.pure_args QE.ge e m(arguments xs)=Some(literals xs).
+Proof.
+ induction xs as[|[id[b p]]xs IH];intros e m R;[reflexivity|].
+ destruct(R id b p ltac:(left;reflexivity))as[bp[LOOK PTR]].
+ cbn[arguments literals CallPrefix.pure_args].
+ rewrite(ptr_read _ _ _ _ _ _ LOOK PTR),IH;[reflexivity|].
+ intros id' b' p' IN;apply R;right;exact IN.
+Qed.
+Lemma arguments_cast:forall xs m,cast_arguments m(literals xs)(argtypes xs)(vals xs).
+Proof. induction xs as[|[id[b p]]xs IH];intros;cbn[literals argtypes vals];constructor;[reflexivity|apply IH]. Qed.
+Lemma global_read:forall e m fid xs blk,
+ e!fid=None->Genv.find_symbol QE.ge fid=Some blk->
+ pure_rval QE.ge e m(rf fid xs)=Some(Vptr blk Ptrofs.zero).
+Proof.
+ intros;unfold rf;cbn[pure_rval pure_lval];rewrite H,H0;repeat rewrite dec_eq_true;reflexivity.
+Qed.
+Lemma pure_void_call:forall e m fid xs blk f,
+ Rep e m xs->e!fid=None->Genv.find_symbol QE.ge fid=Some blk->
+ Genv.find_funct QE.ge(Vptr blk Ptrofs.zero)=Some(Internal f)->
+ type_of_fundef(Internal f)=call_type xs->
+ CallPrefix.pure_call QE.ge e m(call_expr fid xs)(Internal f)(vals xs)tvoid.
+Proof.
+ intros e m fid xs blk f REP NONE SYMBOL FIND TYPE.
+ exists(rf fid xs),(arguments xs),(Vptr blk Ptrofs.zero),(literals xs).
+ split;[reflexivity|];split;[reflexivity|];split;[apply arguments_simple|];split.
+ - apply global_read;assumption.
+ - split;[apply arguments_eval;exact REP|].
+   eapply red_call with(tyargs:=argtypes xs)(tyres:=tvoid)(cconv:=cc_default);try reflexivity;[exact FIND|apply arguments_cast|exact TYPE].
+Qed.
+Lemma local_none:forall original e m xs target fid,
+ Context original e m xs target->~In fid(map fst xs)->e!fid=None.
+Proof.
+ intros original e m xs target fid C N;apply(loc_none _ _ _ _ (ctx_locals _ _ _ _ _ C)).
+ rewrite vars_names;exact N.
+Qed.
+Lemma rep_subset:forall e m xs ys,Rep e m xs->incl ys xs->Rep e m ys.
+Proof. intros e m xs ys R IN id b p H;apply R;apply IN;exact H. Qed.
+Lemma void_call_total:forall original e m xs target Q f k a callee args,
+ Context original e m xs target->
+ CallPrefix.pure_call QE.ge e m a callee args tvoid->
+ (forall base,is_call_cont base->
+  (forall mf,Except m target mf->Total.total QE.ge Q(Returnstate Vundef base mf))->
+  Total.total QE.ge Q(Callstate callee args base m))->
+ (forall mf,Context original e mf xs target->Total.total QE.ge Q(State f Sskip k e mf))->
+ Total.total QE.ge Q(State f(Sdo a)k e m).
+Proof.
+ intros original e m xs target Q f k a callee args C PC CALL END.
+ apply Control.do_total;eapply CallPrefix.pure_call_prefix_total;[exact PC|].
+ apply CALL;[exact I|];intros mf FR.
+ apply Control.return_to_caller_total;apply Control.do_value_total.
+ apply END;eapply context_after_call;eauto.
+Qed.
+Lemma entry_body:forall bo po ba pa bb pb,
+ fn_body QS.f_float_quat_comp_norm_shortest=
+ Ssequence(Sdo(call_expr QS._float_quat_comp(comp_inputs bo po ba pa bb pb)))
+ (Ssequence(Sdo(call_expr QS._float_quat_wrap_shortest[(QS._a2c,(bo,po))]))
+ (Sdo(call_expr QS._float_quat_normalize[(QS._a2c,(bo,po))]))).
+Proof. reflexivity. Qed.
+Lemma output_rep:forall original e m bo po ba pa bb pb,
+ Context original e m(comp_inputs bo po ba pa bb pb)bo->
+ Rep e m[(QS._a2c,(bo,po))].
+Proof. intros;eapply rep_subset;[eapply ctx_rep;eauto|intros x[EQ|BAD];[subst x;left;reflexivity|contradiction]]. Qed.
+Lemma output_object:forall original e m bo po ba pa bb pb,
+ Context original e m(comp_inputs bo po ba pa bb pb)bo->QMemory m bo po.
+Proof. intros;eapply ctx_objects;[exact H|left;reflexivity]. Qed.
+Theorem entry_total:forall original bo po ba pa bb pb,
+ QMemory original bo po->QMemory original ba pa->QMemory original bb pb->
+ Total.total QE.ge(fun _ _=>True)(QE.entry[Vptr bo po;Vptr ba pa;Vptr bb pb]original).
+Proof.
+ intros original bo po ba pa bb pb O A B.
+ assert(OB:Objects original(comp_inputs bo po ba pa bb pb)).
+ { intros id b p[EQ|[EQ|[EQ|BAD]]];try contradiction;inversion EQ;subst;assumption. }
+ destruct(initial_context original(comp_inputs bo po ba pa bb pb)bo OB(q_valid _ _ _ O)
+ ltac:(vm_compute;repeat constructor;simpl;intuition discriminate))as[e[ma[m[AL[BIND C]]]]].
+ unfold QE.entry;eapply Control.internal_function_total with(e:=e)(m1:=ma)(m2:=m).
+ - vm_compute;repeat constructor;simpl;intuition discriminate.
+ - exact AL.
+ - exact BIND.
+ - rewrite(entry_body bo po ba pa bb pb);apply Control.sequence_total.
+   eapply void_call_total with(callee:=Internal QS.f_float_quat_comp)(args:=[Vptr bo po;Vptr ba pa;Vptr bb pb]).
+   + exact C.
+   + eapply pure_void_call with(blk:=60%positive).
+     * exact(ctx_rep _ _ _ _ _ C).
+     * eapply local_none;[exact C|vm_compute;intuition discriminate].
+     * reflexivity.
+     * reflexivity.
+     * reflexivity.
+   + intros base BASE END;eapply comp_total.
+     * eapply output_object;exact C.
+     * eapply ctx_objects;[exact C|right;left;reflexivity].
+     * eapply ctx_objects;[exact C|right;right;left;reflexivity].
+     * exact BASE.
+     * exact END.
+   + intros m1 C1;apply Control.skip_sequence_total;apply Control.sequence_total.
+     eapply void_call_total with(callee:=Internal QS.f_float_quat_wrap_shortest)(args:=[Vptr bo po]).
+     * exact C1.
+     * eapply pure_void_call with(blk:=61%positive).
+       -- eapply output_rep;exact C1.
+       -- eapply local_none;[exact C1|vm_compute;intuition discriminate].
+       -- reflexivity.
+       -- reflexivity.
+       -- reflexivity.
+     * intros base BASE END;eapply wrap_total;[eapply output_object;exact C1|exact BASE|exact END].
+     * intros m2 C2;apply Control.skip_sequence_total.
+       eapply void_call_total with(callee:=Internal QS.f_float_quat_normalize)(args:=[Vptr bo po]).
+       -- exact C2.
+       -- eapply pure_void_call with(blk:=59%positive).
+          ++ eapply output_rep;exact C2.
+          ++ eapply local_none;[exact C2|vm_compute;intuition discriminate].
+          ++ reflexivity.
+          ++ reflexivity.
+          ++ reflexivity.
+       -- intros base BASE END;eapply Body.normalize_total;[eapply output_object;exact C2|exact BASE|exact END].
+       -- intros mf CF;eapply finish_context;[exact CF|exact I|intros;constructor;exact I].
+Qed.
+Print Assumptions entry_total.
+
+FILE build.py
+from pathlib import Path
+import re,json,hashlib,shutil,sys
+ROOT=next(p for p in Path(__file__).resolve().parents if (p/'scripts/five_telemetry.py').is_file())
+CASE=ROOT/'paparazzi/models/float_quat_comp_norm_shortest'
+MAPPINGS={
+'FiveQuatComp':'paparazzi/models/float_quat_comp_norm_shortest/align/model',
+'FiveQuatCompProof':'paparazzi/models/float_quat_comp_norm_shortest/rocq/support',
+'FiveQuatCompNoError':'paparazzi/models/float_quat_comp_norm_shortest/rocq/no_error/problem',
+'FiveQuatCompTermination':'paparazzi/models/float_quat_comp_norm_shortest/rocq/termination/problem',
+'FiveQuatCompNoErrorAttempt001':'paparazzi/models/float_quat_comp_norm_shortest/rocq/no_error/attempts/001',
+'FiveQuatCompTerminationAttempt001':'paparazzi/models/float_quat_comp_norm_shortest/rocq/termination/attempts/001',
+'FivePIDTerminationSupport':'paparazzi/relations/pid_position_translation/attempts/002/safety',
+'FiveShared':'shared',
+'FiveGuidanceSemantics':'paparazzi/relations/guidance_mode/support/semantics',
+'FiveGuidanceAllOrder':'paparazzi/relations/guidance_mode/support/allorder',
+'FiveGuidanceSoftwareProof':'paparazzi/relations/guidance_mode/support/software',
+'FiveGuidanceEntry':'paparazzi/relations/guidance_mode/support/entry',
+'FiveGuidanceAllocation':'paparazzi/relations/guidance_mode/support/allocation',
+'FiveGhSpeed':'paparazzi/models/gh_update_ref_from_speed_sp/align/model',
+'FiveGhAccel':'paparazzi/models/gh_update_ref_from_accel_sp/align/model',
+'FivePaparazziState':'paparazzi/relations/parameter_order/support',
+'PprzTrigRelationSupport':'paparazzi/relations/trig_plain_compressed_12/support',
+'PprzTrigInitSupport':'paparazzi/relations/trig_plain_compressed_12/init_support',
+'FiveStabEulerSupport':'paparazzi/models/stab_sp_to_eulers_i/rocq/support'}
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def imports(p):
+ s=re.sub(r'\(\*.*?\*\)','',p.read_text(),flags=re.S);rows=[]
+ for prefix,names in re.findall(r'From\s+([\w.]+)\s+Require\s+(?:Import\s+|Export\s+)?([\w.\s]+?)\.',s):rows.extend(prefix+'.'+n for n in names.split())
+ s=re.sub(r'From\s+[\w.]+\s+Require\s+(?:Import\s+|Export\s+)?[\w.\s]+?\.','',s)
+ for names in re.findall(r'Require\s+(?:Import\s+|Export\s+)?([\w.\s]+?)\.(?=\s|$)',s):rows.extend(names.split())
+ return rows
+def graph(targets):
+ order=[];visiting=set();done=set()
+ def visit(q):
+  if q in done:return
+  ns=q.split('.')[0]
+  if ns not in MAPPINGS:
+   if ns.startswith(('Five','Pprz')):raise ValueError('Unknown local namespace '+q)
+   return
+  if q in visiting:raise ValueError('Cycle '+q)
+  visiting.add(q);p=ROOT/MAPPINGS[ns]/(q[len(ns)+1:].replace('.','/')+'.v')
+  if not p.is_file():raise FileNotFoundError(str(p))
+  for dep in imports(p):visit(dep)
+  visiting.remove(q);done.add(q);order.append((q,p))
+ for q in targets:visit(q)
+ return order
+def build(run,targets,tag='development',kernel=False):
+ base=CASE/'rocq/report/evidence'/tag;base.mkdir(parents=True,exist_ok=True)
+ n=len(list(base.iterdir()))+1;work=base/f'{n:03d}';work.mkdir()
+ order=graph(targets);flags=[]
+ for ns in MAPPINGS:
+  d=work/ns;d.mkdir(exist_ok=True);flags+=['-Q',str(d),ns]
+ rows=[]
+ for q,p in order:
+  dst=work/(q.replace('.','/')+'.v');dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dst)
+  rows.append({'module':q,'path':str(p.relative_to(ROOT)),'sha256':sha(p),'snapshot':str(dst.relative_to(ROOT))})
+ (work/'sources.json').write_text(json.dumps({'files':rows},indent=2)+'\n')
+ reused=[];compiled=[]
+ for row in rows:
+  if tag!='development':run.capture(ROOT/row['snapshot'],tag+'-'+work.name+'-'+row['module'],area='inputs')
+ for row in rows:
+  q=row['module'];dst=ROOT/row['snapshot'];cached=None
+  if tag=='development':
+   required={qq:sha(pp) for qq,pp in graph([q])}
+   for previous in sorted(base.iterdir(),reverse=True):
+    if previous==work or not (previous/'sources.json').exists():continue
+    oldrows=json.loads((previous/'sources.json').read_text())['files']
+    oldmap={x['module']:x for x in oldrows}
+    if all(qq in oldmap and oldmap[qq]['sha256']==hh for qq,hh in required.items()):
+     oldvo=previous/(q.replace('.','/')+'.vo')
+     if oldvo.is_file():cached=oldvo;break
+  if cached is not None:
+   shutil.copy2(cached,dst.with_suffix('.vo'));reused.append({'module':q,'cached_vo':str(cached.relative_to(ROOT)),'sha256':sha(cached)})
+  else:
+   run.command(['/home/yangfp/.opam/five/bin/rocq','compile',*flags,str(dst)],'compile-'+str(work.name)+'-'+q,timeout=240,cwd=ROOT)
+   compiled.append(q)
+ (work/'development-cache.json').write_text(json.dumps({'scope':'Development only. Final accepted checks must use a fresh non-development tag and recompile every source.','reused':reused,'compiled':compiled},indent=2)+'\n')
+ if kernel:run.command(['/home/yangfp/.opam/five/bin/rocq','check','-silent',*flags,*targets],'kernel-'+work.name,timeout=240,cwd=ROOT)
+ print(json.dumps({'build':str(work),'modules':len(rows),'targets':targets,'compiled':True}))
+ return work,flags,rows
+

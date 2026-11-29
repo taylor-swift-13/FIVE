@@ -1,0 +1,35 @@
+File "/home/yangfp/five/paparazzi/models/variance_f/rocq/report/evidence/development/010/FiveVarianceProof/Expr.v", line 87, characters 10-17:
+Error:
+In environment
+old : mem
+e : env
+m : mem
+b : block
+p : ptrofs
+i : Z
+id : ident
+C : Context old e m DS (rho b p i)
+ENV : Lookups e
+RANGE :
+  Mem.range_perm old b (Ptrofs.unsigned p) (Ptrofs.unsigned p + 4 * N) Cur
+    Readable
+ARRAY :
+  forall i : Z,
+  0 <= i < N ->
+  Mem.load Mfloat32 old b (Ptrofs.unsigned p + 4 * i) =
+  Some (Vsingle Float32.zero)
+NW : Ptrofs.unsigned p + 4 * N <= Ptrofs.modulus
+PTR : Vptr b p = Vptr b p
+ID : In id [QS._arr1; QS._arr2]
+B : 0 <= i < N
+DECL : In (id, Ptr) DS
+bp : block
+LP : e ! id = Some (bp, Ptr)
+bi : block
+LI : e ! QS._i = Some (bi, tuint)
+Unable to unify
+ "forall (id0 : positive) (b0 : block) (ty : type) (v : val),
+  ?e ! id0 = Some (b0, ty) ->
+  ?rho ! id0 = Some v -> Mem.load (chunk_of ty) ?m b0 0 = Some v"
+with "Mem.load Mint64 m bp 0 = Some (Vptr ?b p)".
+

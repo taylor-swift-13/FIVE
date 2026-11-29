@@ -1,0 +1,62 @@
+static inline float renorm_factor(float n)
+{
+  if (n < 1.5625f && n > 0.64f) {
+    return .5 * (3 - n);
+  } else if (n < 100.0f && n > 0.01f) {
+    return  1. / sqrtf(n);
+  } else {
+    return 0.;
+  }
+}
+float float_rmat_reorthogonalize(struct FloatRMat *rm)
+{
+  const struct FloatVect3 r0 = {RMAT_ELMT(*rm, 0, 0),
+    RMAT_ELMT(*rm, 0, 1),
+    RMAT_ELMT(*rm, 0, 2)
+  };
+  const struct FloatVect3 r1 = {RMAT_ELMT(*rm, 1, 0),
+    RMAT_ELMT(*rm, 1, 1),
+    RMAT_ELMT(*rm, 1, 2)
+  };
+  float _err = -0.5 * VECT3_DOT_PRODUCT(r0, r1);
+  struct FloatVect3 r0_t;
+  VECT3_SUM_SCALED(r0_t, r0, r1, _err);
+  struct FloatVect3 r1_t;
+  VECT3_SUM_SCALED(r1_t,  r1, r0, _err);
+  struct FloatVect3 r2_t;
+  VECT3_CROSS_PRODUCT(r2_t, r0_t, r1_t);
+  float s = renorm_factor(VECT3_NORM2(r0_t));
+  MAT33_ROW_VECT3_SMUL(*rm, 0, r0_t, s);
+  s = renorm_factor(VECT3_NORM2(r1_t));
+  MAT33_ROW_VECT3_SMUL(*rm, 1, r1_t, s);
+  s = renorm_factor(VECT3_NORM2(r2_t));
+  MAT33_ROW_VECT3_SMUL(*rm, 2, r2_t, s);
+
+  return _err;
+}
+pprz_algebra_float.h struct FloatVect3 {
+  float x;
+  float y;
+  float z;
+};
+pprz_algebra_float.h struct FloatRMat {
+  float m[3 * 3];
+};
+pprz_algebra.h #define VECT3_SUM_SCALED(_c, _a, _b, _s) {    \
+    (_c).x = (_a).x + (_s)*(_b).x;      \
+    (_c).y = (_a).y + (_s)*(_b).y;      \
+    (_c).z = (_a).z + (_s)*(_b).z;      \
+  }
+pprz_algebra.h #define VECT3_CROSS_PRODUCT(_vo, _v1, _v2) {        \
+    (_vo).x = (_v1).y*(_v2).z - (_v1).z*(_v2).y;    \
+    (_vo).y = (_v1).z*(_v2).x - (_v1).x*(_v2).z;    \
+    (_vo).z = (_v1).x*(_v2).y - (_v1).y*(_v2).x;    \
+  }
+pprz_algebra.h #define VECT3_DOT_PRODUCT(_v1, _v2) ((_v1).x*(_v2).x + (_v1).y*(_v2).y + (_v1).z*(_v2).z)
+pprz_algebra.h #define VECT3_NORM2(_v) ((_v).x*(_v).x + (_v).y*(_v).y + (_v).z*(_v).z)
+pprz_algebra.h #define MAT33_ROW_VECT3_SMUL(_mat, _row, _vin, _s) {         \
+    MAT33_ELMT((_mat), _row, 0) = (_vin).x * (_s);           \
+    MAT33_ELMT((_mat), _row, 1) = (_vin).y * (_s);           \
+    MAT33_ELMT((_mat), _row, 2) = (_vin).z * (_s);           \
+  }
+pprz_algebra.h #define RMAT_ELMT(_rm, _row, _col) MAT33_ELMT(_rm, _row, _col)

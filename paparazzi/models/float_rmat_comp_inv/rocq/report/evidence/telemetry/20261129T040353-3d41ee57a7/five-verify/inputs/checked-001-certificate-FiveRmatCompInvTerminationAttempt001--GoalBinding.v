@@ -1,0 +1,4 @@
+Require Import FiveRmatCompInvTermination.Spec.
+Require Import FiveRmatCompInvTerminationAttempt001.Proof.
+Definition goal_0 : FiveRmatCompInvTermination.Spec.AllSuccessorsTerminate := FiveRmatCompInvTerminationAttempt001.Proof.all_successors_terminate.
+Print Assumptions goal_0.

@@ -1,0 +1,790 @@
+From Coq Require Import String List ZArith.
+From compcert Require Import Coqlib Integers Floats Values AST Ctypes Cop Csyntax Csyntaxdefs.
+Import Csyntaxdefs.CsyntaxNotations.
+Local Open Scope Z_scope.
+Local Open Scope string_scope.
+Local Open Scope csyntax_scope.
+
+Module Info.
+  Definition version := "3.17".
+  Definition build_number := "".
+  Definition build_tag := "".
+  Definition build_branch := "".
+  Definition arch := "x86".
+  Definition model := "64".
+  Definition abi := "standard".
+  Definition bitsize := 64.
+  Definition big_endian := false.
+  Definition source_file := "/home/yangfp/five/paparazzi/models/variance_f/align/model/preprocessed.i".
+End Info.
+
+Definition ___builtin_ais_annot : ident := $"__builtin_ais_annot".
+Definition ___builtin_annot : ident := $"__builtin_annot".
+Definition ___builtin_annot_intval : ident := $"__builtin_annot_intval".
+Definition ___builtin_bswap : ident := $"__builtin_bswap".
+Definition ___builtin_bswap16 : ident := $"__builtin_bswap16".
+Definition ___builtin_bswap32 : ident := $"__builtin_bswap32".
+Definition ___builtin_bswap64 : ident := $"__builtin_bswap64".
+Definition ___builtin_clz : ident := $"__builtin_clz".
+Definition ___builtin_clzl : ident := $"__builtin_clzl".
+Definition ___builtin_clzll : ident := $"__builtin_clzll".
+Definition ___builtin_ctz : ident := $"__builtin_ctz".
+Definition ___builtin_ctzl : ident := $"__builtin_ctzl".
+Definition ___builtin_ctzll : ident := $"__builtin_ctzll".
+Definition ___builtin_debug : ident := $"__builtin_debug".
+Definition ___builtin_expect : ident := $"__builtin_expect".
+Definition ___builtin_fabs : ident := $"__builtin_fabs".
+Definition ___builtin_fabsf : ident := $"__builtin_fabsf".
+Definition ___builtin_fmadd : ident := $"__builtin_fmadd".
+Definition ___builtin_fmax : ident := $"__builtin_fmax".
+Definition ___builtin_fmin : ident := $"__builtin_fmin".
+Definition ___builtin_fmsub : ident := $"__builtin_fmsub".
+Definition ___builtin_fnmadd : ident := $"__builtin_fnmadd".
+Definition ___builtin_fnmsub : ident := $"__builtin_fnmsub".
+Definition ___builtin_fsqrt : ident := $"__builtin_fsqrt".
+Definition ___builtin_membar : ident := $"__builtin_membar".
+Definition ___builtin_memcpy_aligned : ident := $"__builtin_memcpy_aligned".
+Definition ___builtin_read16_reversed : ident := $"__builtin_read16_reversed".
+Definition ___builtin_read32_reversed : ident := $"__builtin_read32_reversed".
+Definition ___builtin_sel : ident := $"__builtin_sel".
+Definition ___builtin_sqrt : ident := $"__builtin_sqrt".
+Definition ___builtin_unreachable : ident := $"__builtin_unreachable".
+Definition ___builtin_va_arg : ident := $"__builtin_va_arg".
+Definition ___builtin_va_copy : ident := $"__builtin_va_copy".
+Definition ___builtin_va_end : ident := $"__builtin_va_end".
+Definition ___builtin_va_start : ident := $"__builtin_va_start".
+Definition ___builtin_write16_reversed : ident := $"__builtin_write16_reversed".
+Definition ___builtin_write32_reversed : ident := $"__builtin_write32_reversed".
+Definition ___compcert_i64_dtos : ident := $"__compcert_i64_dtos".
+Definition ___compcert_i64_dtou : ident := $"__compcert_i64_dtou".
+Definition ___compcert_i64_sar : ident := $"__compcert_i64_sar".
+Definition ___compcert_i64_sdiv : ident := $"__compcert_i64_sdiv".
+Definition ___compcert_i64_shl : ident := $"__compcert_i64_shl".
+Definition ___compcert_i64_shr : ident := $"__compcert_i64_shr".
+Definition ___compcert_i64_smod : ident := $"__compcert_i64_smod".
+Definition ___compcert_i64_smulh : ident := $"__compcert_i64_smulh".
+Definition ___compcert_i64_stod : ident := $"__compcert_i64_stod".
+Definition ___compcert_i64_stof : ident := $"__compcert_i64_stof".
+Definition ___compcert_i64_udiv : ident := $"__compcert_i64_udiv".
+Definition ___compcert_i64_umod : ident := $"__compcert_i64_umod".
+Definition ___compcert_i64_umulh : ident := $"__compcert_i64_umulh".
+Definition ___compcert_i64_utod : ident := $"__compcert_i64_utod".
+Definition ___compcert_i64_utof : ident := $"__compcert_i64_utof".
+Definition ___compcert_va_composite : ident := $"__compcert_va_composite".
+Definition ___compcert_va_float64 : ident := $"__compcert_va_float64".
+Definition ___compcert_va_int32 : ident := $"__compcert_va_int32".
+Definition ___compcert_va_int64 : ident := $"__compcert_va_int64".
+Definition _arr1 : ident := $"arr1".
+Definition _arr2 : ident := $"arr2".
+Definition _array : ident := $"array".
+Definition _covariance_f : ident := $"covariance_f".
+Definition _i : ident := $"i".
+Definition _main : ident := $"main".
+Definition _n_elements : ident := $"n_elements".
+Definition _sumX : ident := $"sumX".
+Definition _sumXY : ident := $"sumXY".
+Definition _sumY : ident := $"sumY".
+Definition _variance_f : ident := $"variance_f".
+
+Definition f_variance_f := {|
+  fn_return := tfloat;
+  fn_callconv := cc_default;
+  fn_params := ((_array, (tptr tfloat)) :: (_n_elements, tuint) :: nil);
+  fn_vars := nil;
+  fn_body :=
+(Sreturn (Some (Ecall
+                 (Evalof
+                   (Evar _covariance_f (Tfunction
+                                         ((tptr tfloat) :: (tptr tfloat) ::
+                                          tuint :: nil) tfloat cc_default))
+                   (Tfunction
+                     ((tptr tfloat) :: (tptr tfloat) :: tuint :: nil) tfloat
+                     cc_default))
+                 (Econs (Evalof (Evar _array (tptr tfloat)) (tptr tfloat))
+                   (Econs (Evalof (Evar _array (tptr tfloat)) (tptr tfloat))
+                     (Econs (Evalof (Evar _n_elements tuint) tuint) Enil)))
+                 tfloat)))
+|}.
+
+Definition f_covariance_f := {|
+  fn_return := tfloat;
+  fn_callconv := cc_default;
+  fn_params := ((_arr1, (tptr tfloat)) :: (_arr2, (tptr tfloat)) ::
+                (_n_elements, tuint) :: nil);
+  fn_vars := ((_sumX, tfloat) :: (_sumY, tfloat) :: (_sumXY, tfloat) ::
+              (_i, tuint) :: nil);
+  fn_body :=
+(Ssequence
+  (Sifthenelse (Ebinop Oeq (Evalof (Evar _n_elements tuint) tuint)
+                 (Eval (Vint (Int.repr 0)) tint) tint)
+    (Sreturn (Some (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat)))
+    Sskip)
+  (Ssequence
+    (Sdo (Eassign (Evar _sumX tfloat)
+           (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat) tfloat))
+    (Ssequence
+      (Sdo (Eassign (Evar _sumY tfloat)
+             (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat) tfloat))
+      (Ssequence
+        (Sdo (Eassign (Evar _sumXY tfloat)
+               (Eval (Vsingle (Float32.of_bits (Int.repr 0))) tfloat) tfloat))
+        (Ssequence
+          (Sfor
+            (Sdo (Eassign (Evar _i tuint) (Eval (Vint (Int.repr 0)) tint)
+                   tuint))
+            (Ebinop Olt (Evalof (Evar _i tuint) tuint)
+              (Evalof (Evar _n_elements tuint) tuint) tint)
+            (Sdo (Epostincr Incr (Evar _i tuint) tuint))
+            (Ssequence
+              (Sdo (Eassignop Oadd (Evar _sumX tfloat)
+                     (Evalof
+                       (Ederef
+                         (Ebinop Oadd
+                           (Evalof (Evar _arr1 (tptr tfloat)) (tptr tfloat))
+                           (Evalof (Evar _i tuint) tuint) (tptr tfloat))
+                         tfloat) tfloat) tfloat tfloat))
+              (Ssequence
+                (Sdo (Eassignop Oadd (Evar _sumY tfloat)
+                       (Evalof
+                         (Ederef
+                           (Ebinop Oadd
+                             (Evalof (Evar _arr2 (tptr tfloat))
+                               (tptr tfloat)) (Evalof (Evar _i tuint) tuint)
+                             (tptr tfloat)) tfloat) tfloat) tfloat tfloat))
+                (Sdo (Eassignop Oadd (Evar _sumXY tfloat)
+                       (Ebinop Omul
+                         (Evalof
+                           (Ederef
+                             (Ebinop Oadd
+                               (Evalof (Evar _arr1 (tptr tfloat))
+                                 (tptr tfloat))
+                               (Evalof (Evar _i tuint) tuint) (tptr tfloat))
+                             tfloat) tfloat)
+                         (Evalof
+                           (Ederef
+                             (Ebinop Oadd
+                               (Evalof (Evar _arr2 (tptr tfloat))
+                                 (tptr tfloat))
+                               (Evalof (Evar _i tuint) tuint) (tptr tfloat))
+                             tfloat) tfloat) tfloat) tfloat tfloat)))))
+          (Sreturn (Some (Ebinop Osub
+                           (Ebinop Odiv (Evalof (Evar _sumXY tfloat) tfloat)
+                             (Evalof (Evar _n_elements tuint) tuint) tfloat)
+                           (Ebinop Odiv
+                             (Ebinop Omul (Evalof (Evar _sumX tfloat) tfloat)
+                               (Evalof (Evar _sumY tfloat) tfloat) tfloat)
+                             (Ebinop Omul
+                               (Evalof (Evar _n_elements tuint) tuint)
+                               (Evalof (Evar _n_elements tuint) tuint) tuint)
+                             tfloat) tfloat))))))))
+|}.
+
+Definition composites : list composite_definition :=
+nil.
+
+Definition global_definitions : list (ident * globdef fundef type) :=
+((___compcert_va_int32,
+   Gfun(External (EF_runtime "__compcert_va_int32"
+                   (mksignature (AST.Xptr :: nil) AST.Xint cc_default))
+     ((tptr tvoid) :: nil) tuint cc_default)) ::
+ (___compcert_va_int64,
+   Gfun(External (EF_runtime "__compcert_va_int64"
+                   (mksignature (AST.Xptr :: nil) AST.Xlong cc_default))
+     ((tptr tvoid) :: nil) tulong cc_default)) ::
+ (___compcert_va_float64,
+   Gfun(External (EF_runtime "__compcert_va_float64"
+                   (mksignature (AST.Xptr :: nil) AST.Xfloat cc_default))
+     ((tptr tvoid) :: nil) tdouble cc_default)) ::
+ (___compcert_va_composite,
+   Gfun(External (EF_runtime "__compcert_va_composite"
+                   (mksignature (AST.Xptr :: AST.Xlong :: nil) AST.Xptr
+                     cc_default)) ((tptr tvoid) :: tulong :: nil)
+     (tptr tvoid) cc_default)) ::
+ (___compcert_i64_dtos,
+   Gfun(External (EF_runtime "__compcert_i64_dtos"
+                   (mksignature (AST.Xfloat :: nil) AST.Xlong cc_default))
+     (tdouble :: nil) tlong cc_default)) ::
+ (___compcert_i64_dtou,
+   Gfun(External (EF_runtime "__compcert_i64_dtou"
+                   (mksignature (AST.Xfloat :: nil) AST.Xlong cc_default))
+     (tdouble :: nil) tulong cc_default)) ::
+ (___compcert_i64_stod,
+   Gfun(External (EF_runtime "__compcert_i64_stod"
+                   (mksignature (AST.Xlong :: nil) AST.Xfloat cc_default))
+     (tlong :: nil) tdouble cc_default)) ::
+ (___compcert_i64_utod,
+   Gfun(External (EF_runtime "__compcert_i64_utod"
+                   (mksignature (AST.Xlong :: nil) AST.Xfloat cc_default))
+     (tulong :: nil) tdouble cc_default)) ::
+ (___compcert_i64_stof,
+   Gfun(External (EF_runtime "__compcert_i64_stof"
+                   (mksignature (AST.Xlong :: nil) AST.Xsingle cc_default))
+     (tlong :: nil) tfloat cc_default)) ::
+ (___compcert_i64_utof,
+   Gfun(External (EF_runtime "__compcert_i64_utof"
+                   (mksignature (AST.Xlong :: nil) AST.Xsingle cc_default))
+     (tulong :: nil) tfloat cc_default)) ::
+ (___compcert_i64_sdiv,
+   Gfun(External (EF_runtime "__compcert_i64_sdiv"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tlong :: tlong :: nil) tlong cc_default)) ::
+ (___compcert_i64_udiv,
+   Gfun(External (EF_runtime "__compcert_i64_udiv"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tulong :: tulong :: nil) tulong
+     cc_default)) ::
+ (___compcert_i64_smod,
+   Gfun(External (EF_runtime "__compcert_i64_smod"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tlong :: tlong :: nil) tlong cc_default)) ::
+ (___compcert_i64_umod,
+   Gfun(External (EF_runtime "__compcert_i64_umod"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tulong :: tulong :: nil) tulong
+     cc_default)) ::
+ (___compcert_i64_shl,
+   Gfun(External (EF_runtime "__compcert_i64_shl"
+                   (mksignature (AST.Xlong :: AST.Xint :: nil) AST.Xlong
+                     cc_default)) (tlong :: tint :: nil) tlong cc_default)) ::
+ (___compcert_i64_shr,
+   Gfun(External (EF_runtime "__compcert_i64_shr"
+                   (mksignature (AST.Xlong :: AST.Xint :: nil) AST.Xlong
+                     cc_default)) (tulong :: tint :: nil) tulong cc_default)) ::
+ (___compcert_i64_sar,
+   Gfun(External (EF_runtime "__compcert_i64_sar"
+                   (mksignature (AST.Xlong :: AST.Xint :: nil) AST.Xlong
+                     cc_default)) (tlong :: tint :: nil) tlong cc_default)) ::
+ (___compcert_i64_smulh,
+   Gfun(External (EF_runtime "__compcert_i64_smulh"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tlong :: tlong :: nil) tlong cc_default)) ::
+ (___compcert_i64_umulh,
+   Gfun(External (EF_runtime "__compcert_i64_umulh"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tulong :: tulong :: nil) tulong
+     cc_default)) ::
+ (___builtin_ais_annot,
+   Gfun(External (EF_builtin "__builtin_ais_annot"
+                   (mksignature (AST.Xptr :: nil) AST.Xvoid
+                     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|}))
+     ((tptr tschar) :: nil) tvoid
+     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|})) ::
+ (___builtin_bswap64,
+   Gfun(External (EF_builtin "__builtin_bswap64"
+                   (mksignature (AST.Xlong :: nil) AST.Xlong cc_default))
+     (tulong :: nil) tulong cc_default)) ::
+ (___builtin_bswap,
+   Gfun(External (EF_builtin "__builtin_bswap"
+                   (mksignature (AST.Xint :: nil) AST.Xint cc_default))
+     (tuint :: nil) tuint cc_default)) ::
+ (___builtin_bswap32,
+   Gfun(External (EF_builtin "__builtin_bswap32"
+                   (mksignature (AST.Xint :: nil) AST.Xint cc_default))
+     (tuint :: nil) tuint cc_default)) ::
+ (___builtin_bswap16,
+   Gfun(External (EF_builtin "__builtin_bswap16"
+                   (mksignature (AST.Xint16unsigned :: nil)
+                     AST.Xint16unsigned cc_default)) (tushort :: nil) tushort
+     cc_default)) ::
+ (___builtin_clz,
+   Gfun(External (EF_builtin "__builtin_clz"
+                   (mksignature (AST.Xint :: nil) AST.Xint cc_default))
+     (tuint :: nil) tint cc_default)) ::
+ (___builtin_clzl,
+   Gfun(External (EF_builtin "__builtin_clzl"
+                   (mksignature (AST.Xlong :: nil) AST.Xint cc_default))
+     (tulong :: nil) tint cc_default)) ::
+ (___builtin_clzll,
+   Gfun(External (EF_builtin "__builtin_clzll"
+                   (mksignature (AST.Xlong :: nil) AST.Xint cc_default))
+     (tulong :: nil) tint cc_default)) ::
+ (___builtin_ctz,
+   Gfun(External (EF_builtin "__builtin_ctz"
+                   (mksignature (AST.Xint :: nil) AST.Xint cc_default))
+     (tuint :: nil) tint cc_default)) ::
+ (___builtin_ctzl,
+   Gfun(External (EF_builtin "__builtin_ctzl"
+                   (mksignature (AST.Xlong :: nil) AST.Xint cc_default))
+     (tulong :: nil) tint cc_default)) ::
+ (___builtin_ctzll,
+   Gfun(External (EF_builtin "__builtin_ctzll"
+                   (mksignature (AST.Xlong :: nil) AST.Xint cc_default))
+     (tulong :: nil) tint cc_default)) ::
+ (___builtin_fabs,
+   Gfun(External (EF_builtin "__builtin_fabs"
+                   (mksignature (AST.Xfloat :: nil) AST.Xfloat cc_default))
+     (tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_fabsf,
+   Gfun(External (EF_builtin "__builtin_fabsf"
+                   (mksignature (AST.Xsingle :: nil) AST.Xsingle cc_default))
+     (tfloat :: nil) tfloat cc_default)) ::
+ (___builtin_fsqrt,
+   Gfun(External (EF_builtin "__builtin_fsqrt"
+                   (mksignature (AST.Xfloat :: nil) AST.Xfloat cc_default))
+     (tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_sqrt,
+   Gfun(External (EF_builtin "__builtin_sqrt"
+                   (mksignature (AST.Xfloat :: nil) AST.Xfloat cc_default))
+     (tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_memcpy_aligned,
+   Gfun(External (EF_builtin "__builtin_memcpy_aligned"
+                   (mksignature
+                     (AST.Xptr :: AST.Xptr :: AST.Xlong :: AST.Xlong :: nil)
+                     AST.Xvoid cc_default))
+     ((tptr tvoid) :: (tptr tvoid) :: tulong :: tulong :: nil) tvoid
+     cc_default)) ::
+ (___builtin_sel,
+   Gfun(External (EF_builtin "__builtin_sel"
+                   (mksignature (AST.Xbool :: nil) AST.Xvoid
+                     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|}))
+     (tbool :: nil) tvoid
+     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|})) ::
+ (___builtin_annot,
+   Gfun(External (EF_builtin "__builtin_annot"
+                   (mksignature (AST.Xptr :: nil) AST.Xvoid
+                     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|}))
+     ((tptr tschar) :: nil) tvoid
+     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|})) ::
+ (___builtin_annot_intval,
+   Gfun(External (EF_builtin "__builtin_annot_intval"
+                   (mksignature (AST.Xptr :: AST.Xint :: nil) AST.Xint
+                     cc_default)) ((tptr tschar) :: tint :: nil) tint
+     cc_default)) ::
+ (___builtin_membar,
+   Gfun(External (EF_builtin "__builtin_membar"
+                   (mksignature nil AST.Xvoid cc_default)) nil tvoid
+     cc_default)) ::
+ (___builtin_va_start,
+   Gfun(External (EF_builtin "__builtin_va_start"
+                   (mksignature (AST.Xptr :: nil) AST.Xvoid cc_default))
+     ((tptr tvoid) :: nil) tvoid cc_default)) ::
+ (___builtin_va_arg,
+   Gfun(External (EF_builtin "__builtin_va_arg"
+                   (mksignature (AST.Xptr :: AST.Xint :: nil) AST.Xvoid
+                     cc_default)) ((tptr tvoid) :: tuint :: nil) tvoid
+     cc_default)) ::
+ (___builtin_va_copy,
+   Gfun(External (EF_builtin "__builtin_va_copy"
+                   (mksignature (AST.Xptr :: AST.Xptr :: nil) AST.Xvoid
+                     cc_default)) ((tptr tvoid) :: (tptr tvoid) :: nil) tvoid
+     cc_default)) ::
+ (___builtin_va_end,
+   Gfun(External (EF_builtin "__builtin_va_end"
+                   (mksignature (AST.Xptr :: nil) AST.Xvoid cc_default))
+     ((tptr tvoid) :: nil) tvoid cc_default)) ::
+ (___builtin_unreachable,
+   Gfun(External (EF_builtin "__builtin_unreachable"
+                   (mksignature nil AST.Xvoid cc_default)) nil tvoid
+     cc_default)) ::
+ (___builtin_expect,
+   Gfun(External (EF_builtin "__builtin_expect"
+                   (mksignature (AST.Xlong :: AST.Xlong :: nil) AST.Xlong
+                     cc_default)) (tlong :: tlong :: nil) tlong cc_default)) ::
+ (___builtin_fmax,
+   Gfun(External (EF_builtin "__builtin_fmax"
+                   (mksignature (AST.Xfloat :: AST.Xfloat :: nil) AST.Xfloat
+                     cc_default)) (tdouble :: tdouble :: nil) tdouble
+     cc_default)) ::
+ (___builtin_fmin,
+   Gfun(External (EF_builtin "__builtin_fmin"
+                   (mksignature (AST.Xfloat :: AST.Xfloat :: nil) AST.Xfloat
+                     cc_default)) (tdouble :: tdouble :: nil) tdouble
+     cc_default)) ::
+ (___builtin_fmadd,
+   Gfun(External (EF_builtin "__builtin_fmadd"
+                   (mksignature
+                     (AST.Xfloat :: AST.Xfloat :: AST.Xfloat :: nil)
+                     AST.Xfloat cc_default))
+     (tdouble :: tdouble :: tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_fmsub,
+   Gfun(External (EF_builtin "__builtin_fmsub"
+                   (mksignature
+                     (AST.Xfloat :: AST.Xfloat :: AST.Xfloat :: nil)
+                     AST.Xfloat cc_default))
+     (tdouble :: tdouble :: tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_fnmadd,
+   Gfun(External (EF_builtin "__builtin_fnmadd"
+                   (mksignature
+                     (AST.Xfloat :: AST.Xfloat :: AST.Xfloat :: nil)
+                     AST.Xfloat cc_default))
+     (tdouble :: tdouble :: tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_fnmsub,
+   Gfun(External (EF_builtin "__builtin_fnmsub"
+                   (mksignature
+                     (AST.Xfloat :: AST.Xfloat :: AST.Xfloat :: nil)
+                     AST.Xfloat cc_default))
+     (tdouble :: tdouble :: tdouble :: nil) tdouble cc_default)) ::
+ (___builtin_read16_reversed,
+   Gfun(External (EF_builtin "__builtin_read16_reversed"
+                   (mksignature (AST.Xptr :: nil) AST.Xint16unsigned
+                     cc_default)) ((tptr tushort) :: nil) tushort
+     cc_default)) ::
+ (___builtin_read32_reversed,
+   Gfun(External (EF_builtin "__builtin_read32_reversed"
+                   (mksignature (AST.Xptr :: nil) AST.Xint cc_default))
+     ((tptr tuint) :: nil) tuint cc_default)) ::
+ (___builtin_write16_reversed,
+   Gfun(External (EF_builtin "__builtin_write16_reversed"
+                   (mksignature (AST.Xptr :: AST.Xint16unsigned :: nil)
+                     AST.Xvoid cc_default))
+     ((tptr tushort) :: tushort :: nil) tvoid cc_default)) ::
+ (___builtin_write32_reversed,
+   Gfun(External (EF_builtin "__builtin_write32_reversed"
+                   (mksignature (AST.Xptr :: AST.Xint :: nil) AST.Xvoid
+                     cc_default)) ((tptr tuint) :: tuint :: nil) tvoid
+     cc_default)) ::
+ (___builtin_debug,
+   Gfun(External (EF_external "__builtin_debug"
+                   (mksignature (AST.Xint :: nil) AST.Xvoid
+                     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|}))
+     (tint :: nil) tvoid
+     {|cc_vararg:=(Some 1); cc_unproto:=false; cc_structret:=false|})) ::
+ (_variance_f, Gfun(Internal f_variance_f)) ::
+ (_covariance_f, Gfun(Internal f_covariance_f)) :: nil).
+
+Definition public_idents : list ident :=
+(_covariance_f :: _variance_f :: ___builtin_debug ::
+ ___builtin_write32_reversed :: ___builtin_write16_reversed ::
+ ___builtin_read32_reversed :: ___builtin_read16_reversed ::
+ ___builtin_fnmsub :: ___builtin_fnmadd :: ___builtin_fmsub ::
+ ___builtin_fmadd :: ___builtin_fmin :: ___builtin_fmax ::
+ ___builtin_expect :: ___builtin_unreachable :: ___builtin_va_end ::
+ ___builtin_va_copy :: ___builtin_va_arg :: ___builtin_va_start ::
+ ___builtin_membar :: ___builtin_annot_intval :: ___builtin_annot ::
+ ___builtin_sel :: ___builtin_memcpy_aligned :: ___builtin_sqrt ::
+ ___builtin_fsqrt :: ___builtin_fabsf :: ___builtin_fabs ::
+ ___builtin_ctzll :: ___builtin_ctzl :: ___builtin_ctz :: ___builtin_clzll ::
+ ___builtin_clzl :: ___builtin_clz :: ___builtin_bswap16 ::
+ ___builtin_bswap32 :: ___builtin_bswap :: ___builtin_bswap64 ::
+ ___builtin_ais_annot :: ___compcert_i64_umulh :: ___compcert_i64_smulh ::
+ ___compcert_i64_sar :: ___compcert_i64_shr :: ___compcert_i64_shl ::
+ ___compcert_i64_umod :: ___compcert_i64_smod :: ___compcert_i64_udiv ::
+ ___compcert_i64_sdiv :: ___compcert_i64_utof :: ___compcert_i64_stof ::
+ ___compcert_i64_utod :: ___compcert_i64_stod :: ___compcert_i64_dtou ::
+ ___compcert_i64_dtos :: ___compcert_va_composite ::
+ ___compcert_va_float64 :: ___compcert_va_int64 :: ___compcert_va_int32 ::
+ nil).
+
+Definition prog : Csyntax.program := 
+  mkprogram composites global_definitions public_idents _main Logic.I.
+
+
+From Stdlib Require Import Bool List ZArith.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Globalenvs Determinism Ctypes Cop Csyntax Csem Cexec.
+From FiveGuidanceSemantics Require Import SemanticsSupport.
+
+Scheme expr_core_ind := Induction for expr Sort Prop
+with exprlist_core_ind := Induction for exprlist Sort Prop.
+Combined Scheme expr_exprlist_ind from expr_core_ind,exprlist_core_ind.
+Scheme context_core_ind := Induction for context Sort Prop
+with contextlist_core_ind := Induction for contextlist Sort Prop.
+Combined Scheme context_contextlist_ind from context_core_ind,contextlist_core_ind.
+Section CLOSURE.
+Variable ge:genv.
+Variable allowed:Csyntax.fundef -> Prop.
+Variable call_budget:type -> Csyntax.fundef -> Prop.
+Definition nv (ty:type):Prop := type_is_volatile ty=false.
+Definition valid_call (tyf tyout:type):Prop :=
+ forall vf fd tyargs tyres cc,
+ Genv.find_funct ge vf=Some fd ->
+ classify_fun tyf=fun_case_f tyargs tyres cc ->
+ type_of_fundef fd=Tfunction tyargs tyres cc -> allowed fd /\ call_budget tyout fd.
+Fixpoint core_expr (a:expr):Prop :=
+ match a with
+ | Eval _ ty | Eloc _ _ _ ty | Evar _ ty | Esizeof _ ty | Ealignof _ ty => nv ty
+ | Efield a _ ty | Evalof a ty | Ederef a ty | Eaddrof a ty
+ | Eunop _ a ty | Ecast a ty | Eparen a _ ty => nv ty /\ core_expr a
+ | Ebinop _ a b ty | Eassign a b ty | Ecomma a b ty
+ | Eseqand a b ty | Eseqor a b ty => nv ty /\ core_expr a /\ core_expr b
+ | Eassignop _ a b tyres ty => nv ty /\ nv tyres /\ core_expr a /\ core_expr b
+ | Econdition a b c ty => nv ty /\ core_expr a /\ core_expr b /\ core_expr c
+ | Ecall a al ty => nv ty /\ core_expr a /\ core_exprlist al /\ valid_call(typeof a) ty
+ | Ebuiltin ef _ al ty => nv ty /\ executable_builtin ef=true /\ core_exprlist al
+ | _ => False end
+with core_exprlist (al:exprlist):Prop :=
+ match al with Enil => True | Econs a al => core_expr a /\ core_exprlist al end.
+
+Ltac unpack := repeat match goal with H:_ /\ _ |- _ => destruct H end.
+Lemma core_nv: forall a, core_expr a -> nv(typeof a).
+Proof. destruct a; simpl; intros; unpack; tauto. Qed.
+Lemma core_no_builtin_mut:
+ (forall a,core_expr a -> no_builtin a=true) /\
+ (forall al,core_exprlist al -> no_builtin_list al=true).
+Proof.
+ apply expr_exprlist_ind; simpl; intros; unpack; try contradiction;
+ repeat match goal with |- _ && _=true => apply Bool.andb_true_iff;split end; auto.
+Qed.
+Lemma context_type_equal_mut:
+ (forall from to C, context from to C -> forall a b,
+ typeof a=typeof b -> typeof(C a)=typeof(C b)) /\
+ (forall from C, contextlist from C -> True).
+Proof.
+ apply context_contextlist_ind; simpl; intros; auto.
+Qed.
+Lemma core_context_mut:
+ (forall from to C, context from to C -> forall a b,
+ core_expr(C a) -> core_expr a /\
+ (typeof a=typeof b -> core_expr b -> core_expr(C b))) /\
+ (forall from C, contextlist from C -> forall a b,
+ core_exprlist(C a) -> core_expr a /\
+ (typeof a=typeof b -> core_expr b -> core_exprlist(C b))).
+Proof.
+ apply context_contextlist_ind; simpl; intros; unpack; try contradiction;
+ try (split; auto; intros; repeat split; auto; fail).
+ all: try match goal with IH:forall a b, _ |- _ =>
+   specialize(IH a b ltac:(assumption)); destruct IH as [HO HR];
+   split; auto; intros; repeat split; auto end.
+ all: try match goal with CT:Csem.context _ _ ?C, VC:valid_call(typeof(?C ?A)) _ |- _ =>
+   rewrite <-(proj1 context_type_equal_mut _ _ _ CT _ _ ltac:(assumption)); assumption end.
+all: assert(VC:valid_call(typeof(C b)) ty) by (rewrite <-(proj1 context_type_equal_mut k RV C c a b H);exact H3).
+ all: destruct(VC vf fd tyargs tyres cc H5 H6 H7);assumption.
+Qed.
+Lemma core_context_hole: forall from to C, context from to C -> forall a,
+ core_expr(C a) -> core_expr a.
+Proof. intros; exact(proj1(proj1 core_context_mut _ _ _ H a a H0)). Qed.
+Lemma core_context_replace: forall from to C, context from to C -> forall a b,
+ core_expr(C a) -> typeof a=typeof b -> core_expr b -> core_expr(C b).
+Proof. intros; eapply(proj2(proj1 core_context_mut _ _ _ H a b H0));eauto. Qed.
+
+Lemma lred_type: forall e a m a' m', lred ge e a m a' m' -> typeof a'=typeof a.
+Proof. intros; inversion H; subst; simpl; auto. Qed.
+Lemma rred_type: forall a m t a' m', rred ge a m t a' m' -> typeof a'=typeof a.
+Proof. intros; inversion H; subst; simpl; auto. Qed.
+Lemma core_lred: forall e a m a' m',
+ core_expr a -> lred ge e a m a' m' -> core_expr a'.
+Proof. intros; inversion H0; subst; simpl in *; unpack; auto. Qed.
+Lemma nv_deref_silent: forall ty m b ofs bf t v,
+ nv ty -> deref_loc ge ty m b ofs bf t v -> t=E0.
+Proof. intros; inversion H0; subst; unfold nv in *; congruence. Qed.
+Lemma nv_assign_silent: forall ty m b ofs bf v t m' v',
+ nv ty -> assign_loc ge ty m b ofs bf v t m' v' -> t=E0.
+Proof. intros; inversion H0; subst; unfold nv in *; congruence. Qed.
+Lemma core_rred: forall a m t a' m',
+ core_expr a -> rred ge a m t a' m' -> t=E0 /\ core_expr a'.
+Proof.
+ intros a m t a' m' CO RED; inversion RED; subst; simpl in CO; unpack;
+ try contradiction; split; simpl; eauto using nv_deref_silent,nv_assign_silent;
+ try (repeat split; auto; fail).
+ - destruct b; simpl; repeat split; auto.
+ - eapply(proj1(executable_builtin_silent _ _ _ _ _ _ _ ltac:(eassumption) ltac:(eassumption))).
+Qed.
+Lemma core_callred: forall a m fd args ty,
+ core_expr a -> callred ge a m fd args ty -> allowed fd /\ call_budget ty fd /\ nv ty /\ typeof a=ty.
+Proof.
+ intros a m fd args ty CO RED; inversion RED; subst; simpl in CO; unpack;
+ destruct(H6 vf fd tyargs tyres cconv H H2 H1);repeat split;auto.
+Qed.
+
+Fixpoint core_stmt (s:statement):Prop :=
+ match s with
+ | Sskip | Sreturn None => True
+ | Sdo a | Sreturn(Some a) => core_expr a
+ | Ssequence a b => core_stmt a /\ core_stmt b
+ | Sifthenelse a b c => core_expr a /\ core_stmt b /\ core_stmt c
+ | _ => False end.
+Inductive core_cont:cont -> Prop :=
+ | core_stop: core_cont Kstop
+ | core_seq: forall s k, core_stmt s -> core_cont k -> core_cont(Kseq s k)
+ | core_do: forall k, core_cont k -> core_cont(Kdo k)
+ | core_return: forall k, core_cont k -> core_cont(Kreturn k)
+ | core_if: forall a b k, core_stmt a -> core_stmt b -> core_cont k -> core_cont(Kifthenelse a b k)
+ | core_call: forall f e C ty k,
+   context RV RV C -> nv ty ->
+   (forall a, typeof a=ty -> core_expr a -> core_expr(C a)) ->
+   core_cont k -> core_cont(Kcall f e C ty k).
+
+Definition source_state (s:Csem.state):Prop :=
+ match s with
+ | State _ stmt k _ _ => core_stmt stmt /\ core_cont k
+ | ExprState _ a k _ _ => core_expr a /\ core_cont k
+ | Callstate fd _ k _ => allowed fd /\ core_cont k
+ | Returnstate _ k _ => core_cont k
+ | Stuckstate => True end.
+Hypothesis internal_body: forall f, allowed(Internal f) -> core_stmt(fn_body f).
+Hypothesis external_supported: forall ef args ret cc,
+ allowed(External ef args ret cc) -> executable_builtin ef=true.
+
+Lemma source_callback_free: forall s,source_state s -> callback_free_state s.
+Proof.
+ destruct s; simpl; intros; unpack; auto.
+ - eapply(proj1 core_no_builtin_mut);eauto.
+ - destruct fd; simpl;auto;eauto.
+Qed.
+Lemma core_call_cont: forall k,core_cont k -> core_cont(call_cont k).
+Proof. induction 1;simpl;auto using core_cont. Qed.
+Lemma source_estep: forall s t s',source_state s -> estep ge s t s' -> t=E0 /\ source_state s'.
+Proof.
+ intros s t s' INV STEP; inversion STEP; subst; simpl in INV;unpack.
+ - split;auto;simpl;split;auto.
+   eapply core_context_replace;[eassumption|eassumption|symmetry;eapply lred_type;eauto|].
+   eapply core_lred;[eapply core_context_hole;eauto|eauto].
+ - pose proof(core_context_hole _ _ _ H0 _ H1) as CA.
+   destruct(core_rred _ _ _ _ _ CA H) as [TR CO];split;auto;simpl;split;auto.
+   eapply core_context_replace;[eassumption|eassumption|symmetry;eapply rred_type;eauto|eauto].
+ - pose proof(core_context_hole _ _ _ H0 _ H1) as CA.
+   destruct(core_callred _ _ _ _ _ CA H) as [ALLOW [BUD [NV TY]]].
+   split;auto;simpl;split;auto.
+   eapply core_call;[eassumption|exact NV| |eassumption].
+   intros a0 HT CO;eapply core_context_replace;[eassumption|eassumption|congruence|eassumption].
+ - split;auto;exact I.
+Qed.
+Lemma source_sstep: forall s t s',source_state s -> sstep ge s t s' -> t=E0 /\ source_state s'.
+Proof.
+ intros s t s' INV STEP;inversion STEP;subst;simpl in INV;unpack;try contradiction;
+ split;auto;simpl;try (repeat split;eauto using core_cont,core_call_cont,internal_body;fail).
+ all: try match goal with CC:core_cont(Kseq _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kdo _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kifthenelse _ _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont(Kreturn _) |- _ => inversion CC;subst;eauto using core_call_cont end.
+ all: try match goal with CC:core_cont(Kcall _ _ _ _ _) |- _ => inversion CC;subst;auto end.
+ all: try match goal with CC:core_cont ?K |- _ => tryif is_var K then fail else (inversion CC;subst;auto) end.
+ - destruct b;auto.
+ - eapply(proj1(executable_builtin_silent _ _ _ _ _ _ _ ltac:(eapply external_supported;eauto) ltac:(eassumption))).
+Qed.
+Theorem source_step_invariant: forall s t s',source_state s -> Csem.step ge s t s' -> t=E0 /\ source_state s'.
+Proof. intros s t s' INV [ES|SS];eauto using source_estep,source_sstep. Qed.
+Theorem source_silent:forall s,source_state s -> silent_state ge s.
+Proof. intros s INV t s' STEP;exact(proj1(source_step_invariant _ _ _ INV STEP)). Qed.
+Theorem source_do_step_exact:forall cb asm w s t s',source_state s ->
+ ((exists rule, In(TR rule t s')(Cexec.do_step ge cb asm w s)) <-> Csem.step ge s t s').
+Proof. intros;apply pure_do_step_exact;eauto using source_callback_free,source_silent. Qed.
+End CLOSURE.
+Print Assumptions source_step_invariant.
+Print Assumptions source_do_step_exact.
+From Stdlib Require Import List Bool Arith Lia.
+From compcert Require Import Coqlib Maps Integers AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csem Smallstep Csyntaxdefs.
+From FiveShared.verification Require Import Obligations.
+From FiveQuatCompInv Require Import Source Execution.
+From FivePIDTerminationSupport Require Import TargetTermination.
+From FiveQuatCompInv.proof Require Import Obligations.
+Import ListNotations.
+Local Open Scope nat_scope.
+Module T := TargetTermination.
+Definition ge := FiveQuatCompInv.Execution.ge.
+Definition ast_prog:AST.program Csyntax.fundef type :=
+ {| AST.prog_defs:=FiveQuatCompInv.Source.global_definitions;
+    AST.prog_public:=FiveQuatCompInv.Source.public_idents;AST.prog_main:=FiveQuatCompInv.Source._main |}.
+Lemma source_ast:program_of_program FiveQuatCompInv.Source.prog=ast_prog.
+Proof.
+ unfold FiveQuatCompInv.Source.prog,Csyntaxdefs.mkprogram,program_of_program.
+ destruct(Csyntaxdefs.build_composite_env' FiveQuatCompInv.Source.composites I);reflexivity.
+Qed.
+Lemma ge_base:genv_genv ge=Genv.globalenv ast_prog.
+Proof.
+ unfold ge,FiveQuatCompInv.Execution.ge,Csem.globalenv.
+ cbv beta iota zeta delta [genv_genv];rewrite source_ast;reflexivity.
+Qed.
+Global Opaque ge FiveQuatCompInv.Execution.ge.
+
+Definition symbol_block(id:ident):block :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>b|None=>1%positive end.
+Definition block_cost(b:block):nat :=
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._float_quat_comp_inv_norm_shortest) then 100000 else
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._float_quat_comp_inv) then 10000 else
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._float_quat_wrap_shortest) then 10000 else
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._float_quat_normalize) then 40000 else
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._float_quat_norm) then 20000 else
+ if Pos.eqb b(symbol_block FiveQuatCompInv.Source._five_sqrtf) then 10000 else 10.
+Definition symbol_cost(id:ident):nat :=
+ match Genv.find_symbol(Genv.globalenv ast_prog)id with Some b=>block_cost b|None=>0 end.
+Lemma symbol_cost_binding:forall id b,Genv.find_symbol ge id=Some b ->
+ symbol_cost id=block_cost b.
+Proof.
+ intros id b FIND;unfold symbol_cost;rewrite ge_base in FIND;rewrite FIND;reflexivity.
+Qed.
+Definition allowed(fd:Csyntax.fundef):Prop :=
+ exists id,In(id,Gfun fd)FiveQuatCompInv.Source.global_definitions.
+Definition no_function_declarations(vars:list(ident*type)):Prop :=
+ forall id ps ret cc,~In(id,Tfunction ps ret cc)vars.
+Lemma env_set_no_functions:forall e id b ty,
+ T.env_no_functions e ->
+ (forall ps ret cc,ty<>Tfunction ps ret cc) ->
+ T.env_no_functions(PTree.set id(b,ty)e).
+Proof.
+ intros e id b ty EN NT;unfold T.env_no_functions;intros id' b' ps ret cc.
+ rewrite PTree.gsspec;destruct(peq id' id);subst.
+ - intro EQ;inversion EQ;subst;eapply NT;reflexivity.
+ - apply EN.
+Qed.
+Lemma allocation_no_functions:forall e m vars e' m',
+ alloc_variables ge e m vars e' m' ->
+ no_function_declarations vars -> T.env_no_functions e -> T.env_no_functions e'.
+Proof.
+ intros e m vars e' m' AL;induction AL;intros NF EN;auto.
+ apply IHAL.
+ - intros id' ps ret cc IN;apply(NF id' ps ret cc);right;exact IN.
+ - apply env_set_no_functions;auto.
+   intros ps ret cc EQ;subst ty;apply(NF id ps ret cc);left;reflexivity.
+Qed.
+Lemma allowed_call:forall v fd,Genv.find_funct ge v=Some fd -> allowed fd.
+Proof. intros v fd FIND;rewrite ge_base in FIND;exact(Genv.find_funct_inversion ast_prog v FIND). Qed.
+Fixpoint internal_functions(defs:list(ident*globdef Csyntax.fundef type)):list function :=
+ match defs with []=>[] |(_,Gfun(Internal f))::rest=>f::internal_functions rest | _::rest=>internal_functions rest end.
+Lemma internal_functions_in:forall defs id f,
+ In(id,Gfun(Internal f))defs -> In f(internal_functions defs).
+Proof.
+ induction defs as [|[id0 gd]rest IH];simpl;intros id f IN;[contradiction|].
+ destruct IN as [EQ|IN].
+ - inversion EQ;subst;simpl;auto.
+ - destruct gd as [fd|gv];[destruct fd|];simpl;eauto.
+Qed.
+Lemma internal_cases:forall f,allowed(Internal f) ->
+ In f[FiveQuatCompInv.Source.f_five_sqrtf;FiveQuatCompInv.Source.f_float_quat_norm;FiveQuatCompInv.Source.f_float_quat_normalize;FiveQuatCompInv.Source.f_float_quat_comp_inv;FiveQuatCompInv.Source.f_float_quat_wrap_shortest;FiveQuatCompInv.Source.f_float_quat_comp_inv_norm_shortest].
+Proof. intros f[id IN];exact(internal_functions_in _ _ _ IN). Qed.
+Ltac cases_function :=
+ intros f AL;destruct(internal_cases f AL)as[EQ|[EQ|[EQ|[EQ|[EQ|[EQ|BAD]]]]]];try contradiction;subst f.
+Lemma internal_body:forall f,allowed(Internal f) -> T.core_stmt(fn_body f).
+Proof.
+ cases_function;cbn[fn_body FiveQuatCompInv.Source.f_five_sqrtf FiveQuatCompInv.Source.f_float_quat_norm FiveQuatCompInv.Source.f_float_quat_normalize FiveQuatCompInv.Source.f_float_quat_comp_inv FiveQuatCompInv.Source.f_float_quat_wrap_shortest FiveQuatCompInv.Source.f_float_quat_comp_inv_norm_shortest T.core_stmt T.core_expr T.core_exprlist];
+ repeat split;try exact I;repeat constructor.
+Qed.
+Lemma internal_no_function_declarations:forall f,allowed(Internal f) ->
+ no_function_declarations(fn_params f++fn_vars f).
+Proof.
+ cases_function;unfold no_function_declarations;intros id ps ret cc;
+ cbn[fn_params fn_vars FiveQuatCompInv.Source.f_five_sqrtf FiveQuatCompInv.Source.f_float_quat_norm FiveQuatCompInv.Source.f_float_quat_normalize FiveQuatCompInv.Source.f_float_quat_comp_inv FiveQuatCompInv.Source.f_float_quat_wrap_shortest FiveQuatCompInv.Source.f_float_quat_comp_inv_norm_shortest List.app In];
+ intros BAD;repeat destruct BAD as[BAD|BAD];try contradiction;discriminate BAD.
+Qed.
+Lemma internal_env:forall f,allowed(Internal f) -> forall m e m',
+ alloc_variables ge empty_env m(fn_params f++fn_vars f)e m' -> T.env_no_functions e.
+Proof.
+ intros f AL m e m' A;apply(allocation_no_functions _ _ _ _ _ A).
+ - apply internal_no_function_declarations;exact AL.
+ - intros id b ps ret cc;rewrite PTree.gempty;discriminate.
+Qed.
+Definition checked_budgets:bool :=
+ forallb(fun pair=>match snd pair with
+ | Gfun fd=>Nat.ltb(T.activation_rank block_cost symbol_cost fd+2)(1+block_cost(fst pair))
+ | Gvar _=>true end)(PTree.elements(Genv.genv_defs(Genv.globalenv ast_prog))).
+Lemma budgets_checked:checked_budgets=true.
+Proof. vm_compute;reflexivity. Qed.
+Local Opaque ast_prog block_cost symbol_cost.
+Lemma call_budget:forall v fd,Genv.find_funct ge v=Some fd ->
+ T.activation_rank block_cost symbol_cost fd+2<1+T.pointer_cost block_cost v.
+Proof.
+ intros v fd FIND;rewrite ge_base in FIND;destruct v;cbn[Genv.find_funct]in FIND;try discriminate.
+ destruct(Ptrofs.eq_dec i Ptrofs.zero);try discriminate.
+ apply Genv.find_funct_ptr_iff in FIND.
+ pose proof(budgets_checked)as CHECK;unfold checked_budgets in CHECK.
+ apply forallb_forall with(x:=(b,Gfun fd))in CHECK.
+ - apply Nat.ltb_lt in CHECK;exact CHECK.
+ - unfold Genv.find_def in FIND.
+   exact(@PTree.elements_correct _ (Genv.genv_defs(Genv.globalenv ast_prog)) b (Gfun fd) FIND).
+Qed.
+Theorem source_entry:forall args m,
+ T.source_state block_cost symbol_cost allowed(FiveQuatCompInv.Execution.entry args m).
+Proof.
+ intros;split;[|constructor].
+ exists FiveQuatCompInv.Source._float_quat_comp_inv_norm_shortest;cbn[FiveQuatCompInv.Source.global_definitions In].
+ repeat first[left;reflexivity|right].
+Qed.
+Theorem all_successor_termination:forall args m,
+ Acc(successor ge)(FiveQuatCompInv.Execution.entry args m).
+Proof.
+ intros;apply(T.all_successors_accessible ge block_cost symbol_cost symbol_cost_binding allowed allowed_call internal_body internal_env call_budget).
+ apply source_entry.
+Qed.
+Print Assumptions all_successor_termination.
+Print Assumptions internal_body.
+Print Assumptions budgets_checked.
+

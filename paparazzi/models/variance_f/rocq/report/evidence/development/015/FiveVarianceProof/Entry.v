@@ -1,0 +1,90 @@
+From Stdlib Require Import List ZArith Lia.
+From compcert Require Import Coqlib Maps Integers Floats AST Values Memory Events Globalenvs Ctypes Cop Csyntax Csyntaxdefs Csem Cexec Cstrategy.
+From FiveGuidanceAllOrder Require Import PureDenotation.
+From PprzTrigRelationSupport Require Import Total PureEval.
+From PprzTrigInitSupport Require Import Control.
+From FiveStabEulerSupport Require Import CallPrefix.
+From FiveVarianceProof Require Import Domain Memory Syntax Expr Covariance.
+Import ListNotations. Local Open Scope Z_scope.
+Lemma initialize_wrapper:forall old b p,
+ exists e ma m,
+ do_alloc_variables QE.ge empty_env old WS=(e,ma)/\
+ sem_bind_parameters QE.ge Control.quiet e ma(fn_params W)[Vptr b p;Vint(Int.repr N)]=Some m/\
+ Context old e m WS(arho(WParams b p)(PTree.empty val))/\
+ (forall id ty,In(id,ty)WS->exists slot,e!id=Some(slot,ty)).
+Proof.
+ intros old b p;destruct(allocate WS old ltac:(vm_compute;repeat constructor;cbn;intuition congruence))as[e[ma[AL[C ENV]]]].
+ assert(G:Good e(WParams b p)).
+ { intros id ty ch v IN;destruct IN as[EQ|[EQ|BAD]];try contradiction;inversion EQ;subst;
+   repeat split;try reflexivity;apply ENV;vm_compute;intuition congruence. }
+ destruct(bind_args(WParams b p)old e ma WS(PTree.empty val)C G)as[m[BIND CT]].
+ exists e,ma,m;split;[exact AL|];split;[apply sem_bind_parameters_complete;exact BIND|];split;[exact CT|exact ENV].
+Qed.
+Lemma args_cons:forall e m a rest v values,
+ PureEval.pure_rval QE.ge e m a=Some v->pure_args QE.ge e m rest=Some values->
+ pure_args QE.ge e m(Econs a rest)=Some(Econs(Eval v(typeof a))values).
+Proof. intros;cbn[pure_args];rewrite H,H0;reflexivity. Qed.
+Lemma wrapper_call:forall old e m b p,
+ Context old e m WS(arho(WParams b p)(PTree.empty val))->
+ (forall id ty,In(id,ty)WS->exists slot,e!id=Some(slot,ty))->
+ pure_call QE.ge e m Call(Internal F)[Vptr b p;Vptr b p;Vint(Int.repr N)]tfloat.
+Proof.
+ intros old e m b p C ENV.
+ destruct(ENV QS._array Ptr ltac:(vm_compute;intuition congruence))as[bp LP].
+ destruct(ENV QS._n_elements tuint ltac:(vm_compute;intuition congruence))as[bn LN].
+ assert(RP:PureEval.pure_rval QE.ge e m(Local QS._array Ptr)=Some(Vptr b p)).
+ { eapply read_context;[exact C|exact LP|reflexivity|reflexivity|reflexivity]. }
+ assert(RN:PureEval.pure_rval QE.ge e m NN=Some(Vint(Int.repr N))).
+ { eapply read_context;[exact C|exact LN|reflexivity|reflexivity|reflexivity]. }
+ assert(NONE:e!QS._covariance_f=None)by(apply(lc_none _ _ _ _ (ctx_locals _ _ _ _ _ C));vm_compute;intuition congruence).
+ unfold Call;exists(Evalof(Evar QS._covariance_f CallTy)CallTy),
+ (Econs(Local QS._array Ptr)(Econs(Local QS._array Ptr)(Econs NN Enil))),
+ (Vptr 58%positive Ptrofs.zero),
+ (Econs(Eval(Vptr b p)Ptr)(Econs(Eval(Vptr b p)Ptr)(Econs(Eval(Vint(Int.repr N))tuint)Enil))).
+ split;[reflexivity|];split;[reflexivity|];split;[reflexivity|];split.
+ - cbn[PureEval.pure_rval PureEval.pure_lval];rewrite NONE;reflexivity.
+ - split.
+   + eapply args_cons;[exact RP|];eapply args_cons;[exact RP|];eapply args_cons;[exact RN|reflexivity].
+   + eapply red_call with(tyargs:=[Ptr;Ptr;tuint])(tyres:=tfloat)(cconv:=cc_default);try reflexivity;repeat constructor.
+Qed.
+Theorem wrapper_total:forall old b p,
+ ZeroArray(Vptr b p)old->forall Q,
+ (forall mf,Frame old mf->Total.total QE.ge Q(Returnstate(Vsingle ActualResult)Kstop mf))->
+ Total.total QE.ge Q(QE.entry[Vptr b p;Vint(Int.repr N)]old).
+Proof.
+ intros old b p ZA Q END.
+ destruct(initialize_wrapper old b p)as[e[ma[m[AL[BIND[C ENV]]]]]].
+ unfold QE.entry;eapply Control.internal_function_total with(e:=e)(m1:=ma)(m2:=m).
+ - vm_compute;repeat constructor;cbn;intuition congruence.
+ - exact AL.
+ - exact BIND.
+ - rewrite wrapper_shape;apply Control.return_start_total.
+   eapply pure_call_prefix_total;[eapply wrapper_call;eauto|].
+   eapply covariance_total.
+   + eapply zero_after_frame;[exact ZA|exact(ctx_frame _ _ _ _ _ C)].
+   + exact I.
+   + intros mr FR;apply Control.return_to_caller_total.
+     pose proof(context_frame _ _ _ _ _ _ C FR)as CR.
+     destruct(finish_frame _ _ _ _ _ CR)as[mf[FREE FM]].
+     eapply Control.return_value_total with(res:=Vsingle ActualResult)(mf:=mf);[reflexivity|exact FREE|].
+     apply END;exact FM.
+Qed.
+Theorem entry_total:forall args m,ValidInputs args m->
+ Total.total QE.ge(fun v mf=>v=Vsingle ActualResult/\Frame m mf)(QE.entry args m).
+Proof.
+ intros args m[p[ARGS[b[ofs[PTR[BOUND[PERM LOAD]]]]]]];subst args p.
+ eapply wrapper_total.
+ - exists b,ofs;auto.
+ - intros mf FM;constructor;split;[reflexivity|exact FM].
+Qed.
+Lemma total_returns:forall ge Q s,Total.total ge Q s->
+ exists t v mf,star Csem.step ge s t(Returnstate v Kstop mf)/\Q v mf.
+Proof.
+ intros ge Q s T;induction T.
+ - exists E0,v,m;split;[constructor|exact H].
+ - destruct H as[t[next ST]].
+   destruct(H1 t next ST)as[tr[v[mf[PATH POST]]]].
+   exists(t++tr),v,mf;split;[eapply star_step;[exact ST|exact PATH|reflexivity]|exact POST].
+Qed.
+Print Assumptions entry_total.
+Print Assumptions total_returns.

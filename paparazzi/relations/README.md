@@ -4,6 +4,8 @@ Discovery is complete: this catalog contains **13 source-only, unproved candidat
 
 Subsequent verification: the G2 final named-field parameter-setting order question now has actual per-entry models, CBMC results and Rocq proofs; see [verification index](parameter_order/README.md). Its future-guidance-trace extension remains unproved. The source-only conclusions below describe the discovery delivery.
 
+Subsequent functional refutation: [zero-input variance](variance_zero/README.md) records the checked 65536-sample counterexample: expected variance zero, actual NaN. Its canonical frozen question and proof are retained under that relation directory.
+
 Source pin: Paparazzi [`abfee3dd56eeab12c528635504a429db3daf409a`](https://github.com/paparazzi/paparazzi/tree/abfee3dd56eeab12c528635504a429db3daf409a), inspected in `_build/paparazzi/upstream`; clean source worktree was observed. Every source link below is pinned to that commit. The local source hash index and source-read receipts are in [discovery evidence](../report/relation-discovery/evidence/). This is a local catalog; nothing was committed or pushed.
 
 ## Shared observation and semantic scope

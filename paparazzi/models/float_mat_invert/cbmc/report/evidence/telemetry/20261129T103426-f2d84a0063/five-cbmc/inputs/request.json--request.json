@@ -1,0 +1,44 @@
+{
+  "entry": "float_mat_invert",
+  "harness": "cbmc/harness.c",
+  "source_sha256": "4382b4232476253d4e971623f2fe4303b99cdfced1090cbb74b45081a9649cf4",
+  "harness_sha256": "01c449f45d7f442fc10b64654e095896de610173d9f999dc9b9f5cac11a1477e",
+  "method": "traditional symbolic execution and bounded model checking; original functions and loops, no contract replacement",
+  "target": {
+    "arch": "x86_64",
+    "bitsize": 64,
+    "abi": "Linux LP64",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "c_dialect": "C99",
+    "arithmetic_note": "Floating NaN/Inf are numerical failures being checked, not automatically language undefined behavior."
+  },
+  "input_domain": {
+    "n": 2,
+    "entries": [
+      -1,
+      0,
+      1
+    ],
+    "determinant": "nonzero exact int determinant",
+    "nonsingular_input_count": 48,
+    "memory": "Distinct valid initialized input/output row arrays; 4 float cells each. Input bytes and four guard words must remain unchanged."
+  },
+  "properties": [
+    "memory/pointer/bounds",
+    "integer arithmetic/shift safety",
+    "floating-point division by zero",
+    "NaN generation",
+    "all inverse entries finite",
+    "four output bit patterns match exact dyadic inverse, with signed zeros explicitly equivalent",
+    "16 input bytes and four canaries unchanged",
+    "all loop unwinding assertions"
+  ],
+  "unwind": 17,
+  "unwind_reason": "The longest harness loop checks 16 input bytes; original inverse loops have at most 4 iterations for n=2.",
+  "cbmc_recheck": {
+    "mode": "none"
+  },
+  "source_changes": false
+}

@@ -1,0 +1,130 @@
+{
+  "purpose": "execution-translation",
+  "status": "proved",
+  "execution_backend": "compcert-csyntax-cexec",
+  "request_sha256": "19ab1b2bec379b4a64708ae7d37934e5125c1bf452b494afe9dcafae85e31bbe",
+  "backend_manifest_sha256": "dd80a29355a9849a937341b9aa0c1fb0cdc8df421da32a7210832eedcbadf53c",
+  "execution_domain": "Every machine argument list and CompCert memory; no proof/harness precondition restricts the model.",
+  "domain_restrictions": [],
+  "execution_entry": {
+    "module": "FiveRmatCompInv.Execution",
+    "symbol": "entry",
+    "source": "paparazzi/models/float_rmat_comp_inv/align/model/Execution.v",
+    "sha256": "812ec8efc6570d95b6f9d22d3ee7c8c44b5f2a13a8354788e37264f377a90c23"
+  },
+  "source_semantics": {
+    "id": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "target": {
+      "semantics": "CompCert Csem/Cexec",
+      "version": "3.17",
+      "arch": "x86",
+      "model": "64",
+      "abi": "standard",
+      "bitsize": 64,
+      "system": "linux",
+      "endianness": "little",
+      "float32": "IEEE754 binary32",
+      "rounding": "round-to-nearest-ties-to-even",
+      "nan_policy": "CompCert Floats and target Archi definitions; hashes bind exact policy",
+      "trust_boundary": "CompCert C semantics; no automatic GCC binary or hardware equivalence"
+    },
+    "source_sha256": {
+      "paparazzi/models/float_rmat_comp_inv/prepare/source/COPYING.upstream": "1ca3e8f71b7de618968e7ea9fe47822d9e704dc476aef8544033abedec355225",
+      "paparazzi/models/float_rmat_comp_inv/prepare/source/bindings.json": "0f9deb1511d02b420b149bbd7f852819fb8db9c15304b50e167782b909668b00",
+      "paparazzi/models/float_rmat_comp_inv/prepare/source/float_rmat_comp_inv.c": "5a720840bc90cf2255bb01648893144667088ed20218ebd0fa7d6c53902c0324",
+      "paparazzi/models/float_rmat_comp_inv/prepare/source/matrix_types.h": "ebf17e8f8e004bef10857462fede543e36e239c510b414d9a02f09256d6fd2b3",
+      "paparazzi/models/float_rmat_comp_inv/align/model/Source.v": "686964a860dca8b7f445c68ff95a59de0d1b2b1d59bf8d84eff96789841e125b",
+      "paparazzi/models/float_rmat_comp_inv/align/model/Execution.v": "812ec8efc6570d95b6f9d22d3ee7c8c44b5f2a13a8354788e37264f377a90c23"
+    }
+  },
+  "obligations": [
+    {
+      "id": "domain-preservation",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.domain_preservation",
+      "coverage": "Unchanged original Internal entry for every argument list and CompCert memory; no proof precondition clips the model.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "floating-point-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.reachable_step_correspondence",
+      "coverage": "Exact reachable raw Cexec/Csem successor equivalence preserves all binary64/binary32 operations, casts, NaN/Inf/signed-zero cases and evaluation orders.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "machine-integer-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.reachable_step_correspondence",
+      "coverage": "Exact raw successor equivalence preserves machine pointer/offset and cast operations under the fixed target.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "memory-access-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.reachable_step_correspondence",
+      "coverage": "Original block/offset, permissions, initialized/uninitialized bytes, actual writes, local allocations and lifetimes are identical at every matched successor.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "control-and-exhaustion-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.whole_execution_correspondence",
+      "coverage": "All finite executions and all original successor choices coincide without a fuel bound.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "normal-result-and-memory-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.normal_result_memory_correspondence",
+      "coverage": "Normal return state and entire actual final memory coincide; observe_bytes is exactly Mem.loadbytes for arbitrary block/offset/length.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "invalid-operation-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.invalid_operation_correspondence",
+      "coverage": "Original nonreturning nostep states coincide with executable errors; actual failing write prefixes remain in the same state.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    },
+    {
+      "id": "whole-execution-correspondence",
+      "status": "proof-backed",
+      "proof_status": "proved",
+      "theorem": "FiveRmatCompInvProof.Closure.whole_execution_correspondence",
+      "coverage": "All finite traces over unrestricted raw inputs/memory coincide; exact one-step equivalence preserves every edge of any execution.",
+      "evidence": [
+        "paparazzi/models/float_rmat_comp_inv/rocq/report/evidence/execution-kernel-evidence.json"
+      ]
+    }
+  ],
+  "alignment_issues": [],
+  "external_library_bindings": {},
+  "external_environment": "The only runtime function is float_rmat_comp_inv, with no calls, function pointers, volatile accesses, assembly or I/O. Full source invariants prove callback-free transitions on every raw argument/memory state, including errors.",
+  "trusted_boundary": "Recorded CompCert frontend, fixed target and inherited CompCert/Flocq/Stdlib assumptions. No native binary/hardware, real-arithmetic matrix-product or orthogonality-preservation claim.",
+  "cbmc_recheck": {
+    "mode": "none"
+  }
+}

@@ -1,0 +1,2 @@
+import subprocess
+for n in ['no_error','termination']:subprocess.run(['python3','scripts/check-example-artifacts.py','--problem-only','paparazzi/models/float_quat_inv_comp_norm_shortest/rocq/'+n+'/problem'],check=True)

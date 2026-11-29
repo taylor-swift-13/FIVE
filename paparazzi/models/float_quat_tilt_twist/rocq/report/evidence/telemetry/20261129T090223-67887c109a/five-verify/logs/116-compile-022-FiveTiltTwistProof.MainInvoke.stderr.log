@@ -1,0 +1,47 @@
+File "/home/yangfp/five/paparazzi/models/float_quat_tilt_twist/rocq/report/evidence/development/022/FiveTiltTwistProof/MainInvoke.v", line 66, characters 17-61:
+Error:
+In environment
+original : mem
+e : env
+xs : Inputs
+m : mem
+done : list (ident * nat)
+Q : val -> mem -> Prop
+f : function
+k : cont
+L : MainState.Live original e xs m done
+QDONE : forall i : nat, (i < 4)%nat -> In (QS._qinv, i) done
+ZDONE : forall i : nat, (i < 3)%nat -> In (QS._z, i) done
+NOT : forall (id : ident) (i : nat), In (id, i) done -> id <> QS._z_rot
+END :
+  forall mf : mem,
+  MainState.Live original e xs mf (fields QS._z_rot 3 ++ done) ->
+  total QE.ge Q (State f Sskip k e mf)
+q : block
+QLOOK : e ! QS._qinv = Some (q, qtype)
+z : block
+ZLOOK : e ! QS._z = Some (z, vtype)
+out : block
+OLOOK : e ! QS._z_rot = Some (out, vtype)
+qi : float32
+QI : Mem.load Mfloat32 m q (4 * Z.of_nat 0) = Some (Vsingle qi)
+qx : float32
+QX : Mem.load Mfloat32 m q (4 * Z.of_nat 1) = Some (Vsingle qx)
+qy : float32
+QY : Mem.load Mfloat32 m q (4 * Z.of_nat 2) = Some (Vsingle qy)
+qz : float32
+QZ : Mem.load Mfloat32 m q (4 * Z.of_nat 3) = Some (Vsingle qz)
+vx : float32
+VX : Mem.load Mfloat32 m z (4 * Z.of_nat 0) = Some (Vsingle vx)
+vy : float32
+VY : Mem.load Mfloat32 m z (4 * Z.of_nat 1) = Some (Vsingle vy)
+vz : float32
+VZ : Mem.load Mfloat32 m z (4 * Z.of_nat 2) = Some (Vsingle vz)
+Unable to unify
+ "Mem.range_perm ?m ?b (4 * Z.of_nat ?i)
+    (4 * Z.of_nat ?i + size_chunk Mfloat32) Cur Writable /\
+  (align_chunk Mfloat32 | 4 * Z.of_nat ?i)"
+with
+ "Mem.range_perm m out 0 (0 + size_chunk Mfloat32) Cur Writable /\
+  (align_chunk Mfloat32 | 0)".
+

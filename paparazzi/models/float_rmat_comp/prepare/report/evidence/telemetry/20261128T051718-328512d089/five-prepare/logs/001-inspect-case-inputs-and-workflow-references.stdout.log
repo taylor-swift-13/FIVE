@@ -1,0 +1,349 @@
+AGENTS /home/yangfp/five/AGENTS.md absent
+AGENTS /home/yangfp/five/paparazzi/AGENTS.md absent
+AGENTS /home/yangfp/five/paparazzi/models/AGENTS.md absent
+SKILL five-prepare
+---
+name: five-prepare
+description: Prepare and freeze a C case, its dependencies, target configuration and explicit external-call bindings for the FIVE CBMC and CompCert stages.
+---
+
+# FIVE 案例准备
+
+将用户选定的 C 程序和入口整理为一个可追溯、可被 CBMC 与 CompCert 共同消费的案例。调用本 skill 不等于运行验证或证明。外层案例路径由项目决定。
+
+## 输入、输出和交接
+
+输入：原始 C 源码、入口、目标平台/编译语义、实际依赖和用户指定的检查或替代实现；缺失但必要的信息应登记为阻塞，不能猜造。输出：同一个案例目录的 `prepare/source/<entry>.c`、实际需要的头文件与依赖、适用许可证、`prepare/source/bindings.json`，以及 `report/report.md`、`report/manifest.json`、`report/costs.json` 中本阶段记录。完整目录、状态、hash、成本与后续阶段接口必须遵守 [共享案例目录与阶段交接契约](../five-verify/references/case-contract.md)。建立该契约规定的目录；下游未运行文件不得用空文件伪造。
+
+## 入口与依赖闭包
+
+每个 C case 必须明确一个用户选定的验证入口函数 `entry`；准备后的入口源码文件命名为 `<entry>.c`，例如 `sum3` 对应 `sum3.c`。入口不要求是 C `main`；验证 harness 由后续 CBMC 阶段另建。`bindings.json` 和 handoff 必须记录入口名、入口文件、签名、源码哈希和依赖闭包。
+
+从入口沿调用关系保留所有可达 callee 及其必需的声明、类型、宏、头文件、全局变量、初始化和编译条件；排除没有依赖关系的其他示例函数。保留原始源码快照及其 hash 以便追溯，快照不得混入实际编译输入。记录保留和移除的内容、依赖来源和实际绑定。函数指针、条件编译、外部链接或缺失头文件造成闭包不确定时明确记录未解决项，不能声称闭包完整；需保持原始构建行为时保留可影响入口行为的符号和初始化。抽取后的程序对应原程序的范围及待证关系须明确；不能把语法检查当作语义等价证明。
+
+## 准备方法
+
+1. 固定原始源及依赖版本/hash、选定入口、C 方言、目标 ABI、字节序、浮点格式和舍入、实际预处理/编译选项；保留源文件和依赖的可追溯引用。
+2. 按用户目标处理依赖，必要时将明确的外部调用绑定到给定 C 实现，记录调用点、原绑定、替代实现、两者的来源与 hash；把实际实现纳入准备后的程序。不得把测试桩或替代实现伪装成原始库实现。
+3. 在 `prepare/source/bindings.json` 固定实际准备结果、未知项、外部环境和待证对应。CBMC 和 CompCert 消费相同的准备后程序；对原始库绑定的性质迁移须由 five-rocq 另行证明，不得声称自动成立。
+4. 缺失生成头文件、目标不受支持或依赖不可取得时记录 limitation 和 blocked，保留真实输入及失败日志；不得虚构配置。只为准备所需执行最小检查，不自行运行 CBMC 或证明。
+
+## 成本和交付
+
+每个案例必须有 `report/costs.json`，对本阶段记录实际 input/output/total token、墙钟时间、工具 CPU、工具进程内存峰值及原始证据；失败和重试计入。遵循 [运行与成本契约](../five-verify/references/run-contract.md)：分析或修改前建立带当前 session 的 `five-prepare` 运行，用计量器执行工具，结束后调用 `python3 scripts/audit-costs.py --run RUN_DIR`。数值无法获得时记 `null` 和原因，报告已观测数值，批次成本独立保存并引用，不伪造逐案例费用。交付准备状态、输入/输出、绑定、限制和未完成事项。
+
+未来产物的权威格式是 [examples 索引](../../../examples/README.md)、[sum3](../../../examples/models/sum3/README.md)、[sum2](../../../examples/models/sum2/README.md) 及 [relations](../../../examples/relations/)；开始产物工作前读取相关示例并遵守 [共享契约](../five-verify/references/case-contract.md)。采用 `prepare/ → cbmc/ → align/ → rocq/` 顺序交接及具名问题的 `problem/`、保留历史的 `attempts/<编号>/`，具体文件、当前尝试、证据与成本规范统一由共享契约维护。仅按用户请求的阶段和目标验收，不将模型生成当证明，也不因只请求生成而强制完成证明。
+
+SKILL five-cbmc
+---
+name: five-cbmc
+description: Use CBMC to verify floating-point C implementations, memory safety, and scoped implementation-level properties in FIVE.
+---
+
+# C 实现层验证
+
+本阶段明确使用 **传统符号执行与有界模型检查（BMC）的 CBMC**：对准备后的实际函数/循环体生成 SAT/SMT 约束，使用 harness 中的 assume/assert 和显式展开界。不是霍尔逻辑/契约替换路线；不启用将函数或循环体替换为契约假设的模式。CBMC 运行命令和既有实现端检查保持原样，结论不作为 Rocq 公理。属性、范围和真实反例交给 five-align 映射为模型侧待证任务，再由 five-rocq 独立重验/反驳；five-verify 汇总证据。
+
+输入可以是一个或多个 C 函数、调用链、验证入口和局部性质。先读取项目已有的目标语义及范围；缺失时根据实际目标明确写出，不把宿主机默认行为当作规约。
+
+- 固定 C 方言、目标 ABI、字节序、浮点格式、舍入模式和相关编译选项。区分语言未定义行为与确定的目标平台行为。
+- 为待验证性质构造 harness，记录输入假设、数组/内存范围、程序位置、函数调用和循环展开界；有循环时检查展开是否足够。可把局部规约或不变式作为待检查断言；不以它们替换原始函数/循环体。
+- 使用准备后实际要验证的 C 实现，并记录它与原始源码及外部绑定的关系。优先用 memcpy 表达合法的浮点与整数位观察，除非项目明确验证其他访问方式。
+- 运行内存与局部功能检查。失败时保留反例；超时和 unknown 都不是通过。只在对应范围内陈述结论。
+- 保存完整命令、版本、源码与输入摘要、日志、断言结果和求解范围。前置条件必须能被翻译/对齐阶段引用。
+
+输入假设和展开界仅属于本次性质验证；不得要求 five-align 按这些假设裁剪执行模型或对齐范围。验证可以限定非 NaN、数组长度或内存条件，但模型必须保留这些条件之外的相关执行行为。
+
+参考表若来自 Rocq 模型，核对它与本次实现、目标语义和输入域匹配。CBMC 输出是外部工具证据；除非确实检查了证明证书，不称其为 Rocq 内核检查的定理。
+
+在当前 FIVE 项目中先 `source scripts/env.sh`。使用传统 CBMC 对选定 C 文件和验证入口直接执行有界模型检查；历史案例测试入口已清理，不引用旧有限参考表。保留的案例在同一文件夹内按共享契约组织 `prepare/`、`cbmc/`、`align/` 和 `rocq/`。
+
+交付：实现层结论、适用前置条件、范围与证据路径。模型生成和属性映射交给 [five-align](../five-align/SKILL.md)，实际规约/语义对应证明交给 [five-rocq](../five-rocq/SKILL.md)，端到端调度交给 [five-verify](../five-verify/SKILL.md)。
+
+## 共同准备与案例交接
+
+准备是独立的 [five-prepare](../five-prepare/SKILL.md) 阶段；完整 C 工作流由 five-verify 调度。各阶段在同一个案例文件夹中交接，不限定外层路径。**开始前必须读取并遵守 [共享案例目录与阶段交接契约](../five-verify/references/case-contract.md)**，包括本阶段必需输入与 hash 核验、规定输出、阶段状态、每案例完整目录和 `report/costs.json`。单独运行某阶段时检查其必要输入；缺失则先完成或明确要求准备，不得假定来源或静默换输入。纯 Rocq 输入的 C 阶段标为不适用。
+
+本阶段从 `prepare/source/<entry>.c` 与 `prepare/source/bindings.json` 读取同一份准备结果，将 harness、属性、范围、日志及真实反例写入 `cbmc/`，并更新 `report/`；详见共享契约。
+
+## 计量及产物
+
+遵循 [最小产物契约](references/run-contract.md)。必须有原C/入口/harness、输入约束与界限、目标配置、属性结果、原始求解日志；失败时保留实际trace与对应输入，成功时反例项明确not_applicable。输出比较完整位模式；涉及写内存时逐字节比较预期结果和实际修改集合，并检查写区外frame不变，不用浮点==或容差冒充位等价。
+
+本skill必须在开始模型工作前依照产物契约建立带`--session`的skill-session记录，并在结束时采集日志边界差额；不要仅用脚本回放记录代替本阶段的模型token消耗。
+
+本阶段结束必须通过 `python3 scripts/audit-costs.py --run RUN_DIR` 的成本核验：实际 token、墙钟、工具 CPU 和工具内存峰值分别有证据。费用记录不完整时保留已有验证结果，但不能宣称本阶段成本统计完整；失败/超时的成本同样保留。
+
+未来产物的权威格式是 [examples 索引](../../../examples/README.md)、[sum3](../../../examples/models/sum3/README.md)、[sum2](../../../examples/models/sum2/README.md) 及 [relations](../../../examples/relations/)；开始产物工作前读取相关示例并遵守 [共享契约](../five-verify/references/case-contract.md)。采用 `prepare/ → cbmc/ → align/ → rocq/` 顺序交接及具名问题的 `problem/`、保留历史的 `attempts/<编号>/`，具体文件、当前尝试、证据与成本规范统一由共享契约维护。仅按用户请求的阶段和目标验收，不将模型生成当证明，也不因只请求生成而强制完成证明。
+
+SKILL five-align
+---
+name: five-align
+description: Generate CompCert Csyntax/Cexec models and unproved Rocq obligations, audit their source provenance, and map C/CBMC specifications to model-side propositions. Actual proofs belong to five-rocq.
+---
+
+# CompCert 模型与待证目标生成
+
+本阶段负责**模型生成、来源检查、待证目标生成和规约映射**。具体前条件构造、无错误/终止性证明、语义对应证明以及 CBMC 规约的 Rocq 重验均交给 [five-rocq](../five-rocq/SKILL.md)；[five-verify](../five-verify/SKILL.md) 负责调度和最终证据验收。单独调用本 skill 时止于模型和待证任务交付，不自动进入证明阶段。
+
+## 模型生成与来源
+
+- 执行模型来自 **准备后的 C → CompCert `clightgen -csyntax` → 原始 `Cexec`**。不由大模型逐行翻译或替换浮点、整数、内存语义；导出失败时报告缺口，不回退到手写模型。
+- 固定源码/request/hash、CompCert 版本与安装配置、预处理与头文件、架构/ABI/大小端、浮点格式、舍入和 NaN 策略。共同标准是指定 CompCert Csem/Cexec，不能自动推广到 GCC 或宿主硬件。
+- 进入项目后 `source scripts/env.sh`，用 `scripts/compcert-align.py export` 导出，`audit` 重新预处理/导出并核对来源、AST、包装和依赖。命令和交接格式见 [生成与映射契约](references/compcert-alignment.md)。不手改 Source.v。
+- 入口接受任意机器参数和 `Mem.mem`；不使用 non-NaN、指针有效性、初始化或合法长度等证明前条件裁剪模型。保留原始 Cexec 全部后继、控制/求值次序、事件轨迹、输出位模式和实际内存字节修改。
+- 使用原始 block+offset、权限、初始化和生命周期。函数 error 是非正常返回且无合法 Csem 后继；仅检查 Stuckstate 不充分。NaN/Inf/浮点溢出不自动是错误；Vundef、访问失败、未实现接口、fuel 耗尽分别记录，保留出错前的实际写入。
+- 清点外部调用、builtins、inline assembly、volatile/I/O 和所需环境。列出接口、已有对应证据与未完成的覆盖义务；回调 None 或缺失环境不能冒充 C 错误。若需要新的适配器正确性或完整执行对应证明，写成待证目标交给 five-rocq。缺口未解决时不能声称完整语义覆盖。
+
+## 自动目标与前条件接口
+
+每个模型/选定入口必须由 `scripts/generate-obligations.py` 生成一套目标；`compcert-align.py export` 已自动调用：
+
+- `proof/Precondition.v`：`list val -> mem -> Prop` 接口，具体前条件待大模型在证明阶段填写。
+- `proof/Obligations.v`：以显式前条件参数构造无错误和终止性命题。
+- `proof/Proofs.v`：后续证明填写位置，默认没有已证明定理。
+
+无错误量化原始 Csem 的所有可达状态；终止性使用后继关系的 `Acc`，涵盖全部执行分支和轨迹，无固定展开界。前条件缺失时保持参数化，不用 True、False、Axiom 或 Admitted 填补。重复生成保留已填写的前条件和证明；模型变化后重新检查，旧证明不得自动继承有效状态。
+
+只做生成、编译/类型检查、来源审计；必要的独立 kernel check 检查当前声明，不能计作待证目标已证明。模型直接 vm_compute、抽取 OCaml 执行均不是该阶段必需条件。可执行性受阻不妨碍交付基于原始 Csem 的待证命题。
+
+## CBMC 规约映射
+
+接收 five-cbmc 的实际 harness、属性 ID、前条件、程序位置、访问区域、调用/展开范围、观察方式及真实反例。逐项或按明确覆盖关系整理模型侧命题与状态对应，记录在 `spec-map.json`；详细字段见生成与映射契约。忠实保留已有 CBMC 条件，不在此阶段推断新安全前条件。
+
+每项绑定输入与模型 hash、原属性和 Rocq 命题，状态为 mapped/pending-proof 或明确 mapping-gap；CBMC 通过不能直接把 Rocq 状态标为 proved。CBMC 与 CompCert 的浮点/整数/内存/UB 差异显式列为侧条件或待证问题。无 CBMC 输入时记 not_applicable，模型生成不依赖先跑 CBMC。
+
+真实反例的位模式、内存状态、出错操作和写入前缀保留原始来源并交接给 five-rocq；重验、反驳和对应性证明在证明阶段完成。未知字节保持未知，synthetic 变体与原反例分开。
+
+## 共同准备与案例交接
+
+准备是独立的 [five-prepare](../five-prepare/SKILL.md) 阶段；完整 C 工作流由 five-verify 调度。各阶段在同一个案例文件夹中交接，不限定外层路径。**开始前必须读取并遵守 [共享案例目录与阶段交接契约](../five-verify/references/case-contract.md)**，包括本阶段必需输入与 hash 核验、规定输出、阶段状态、每案例完整目录和 `report/costs.json`。单独运行某阶段时检查其必要输入；缺失则先完成或明确要求准备，不得假定来源或静默换输入。纯 Rocq 输入的 C 阶段标为不适用。
+
+本阶段从 `prepare/source/<entry>.c`、`prepare/source/bindings.json` 和适用的 `cbmc/` 属性读取输入，生成 `align/model/preprocessed.i`、`align/model/` 与 `align/model/proof/` 的规定文件，并更新 `align/report/`；详见共享契约。
+
+## 交付与计量
+
+align 为单 agent，不要求 A/B agent 或独立审批。修复本阶段发现的生成/映射实现问题并记录真实发现、解决、未解决数。证明任务留为显式 pending，不混入“生成失败”，也不冒充已完成证明。无法映射的属性或缺失环境如实列缺口。
+
+保留原 C/预处理、自动 AST、原始解释器包装、manifest/来源审计、外部环境清单、待证文件及适用的 spec-map。报告区分生成完成、映射完成、覆盖待证和程序性质未证明。冻结的 execution-translation 请求保持不变；“生成阶段完成”不等于最终已验证交付。最终证明验收由 five-verify 进行。
+
+遵循 [最小产物契约](references/run-contract.md)：开始工作前建立带 `--session` 的 five-align 记录，记录实际 token、时间、内存；结束采集事件差额。历史证明和费用不重签、不覆盖。
+
+结束必须通过 `python3 scripts/audit-costs.py --run RUN_DIR` 的成本核验；实际 token、墙钟、工具 CPU 和工具内存峰值逐项有证据。缺失数据记 null 并说明原因，不得用 0 或估计补齐，也不能把后续 rocq 证明消耗计入 align。
+
+未来产物的权威格式是 [examples 索引](../../../examples/README.md)、[sum3](../../../examples/models/sum3/README.md)、[sum2](../../../examples/models/sum2/README.md) 及 [relations](../../../examples/relations/)；开始产物工作前读取相关示例并遵守 [共享契约](../five-verify/references/case-contract.md)。采用 `prepare/ → cbmc/ → align/ → rocq/` 顺序交接及具名问题的 `problem/`、保留历史的 `attempts/<编号>/`，具体文件、当前尝试、证据与成本规范统一由共享契约维护。仅按用户请求的阶段和目标验收，不将模型生成当证明，也不因只请求生成而强制完成证明。
+
+PREPARE_SCRIPT /home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/prepare/report/evidence/telemetry/20261128T040448-04f3e986be/five-prepare/evidence/003-check-frozen-target-syntax-layout-and-compcert.py
+
+from pathlib import Path
+import subprocess,json,hashlib
+p=Path('paparazzi/models/float_rmat_reorthogonalize')
+x=json.loads((p/'prepare/source/bindings.json').read_text());assert x['sha256']==hashlib.sha256((p/x['source']).read_bytes()).hexdigest()
+for cmd in [
+ ['gcc','-std=c99','-m64','-Wall','-Wextra','-Werror','-pedantic','-fno-fast-math','-ffp-contract=off','-fsyntax-only',str(p/'prepare/source/float_rmat_reorthogonalize.c')],
+ ['gcc','-std=c11','-m64','-Wall','-Werror','-pedantic','-fsyntax-only',str(p/'prepare/report/evidence/layout.c')],
+ ['ccomp','-O0','-c',str(p/'prepare/source/float_rmat_reorthogonalize.c'),'-o','/tmp/five-reorth-prepared.o']]:
+ subprocess.run(cmd,check=True);print('PASSED',cmd)
+
+PREPARE_SCRIPT /home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/prepare/report/evidence/telemetry/20261128T040448-04f3e986be/five-prepare/evidence/004-publish-frozen-preparation-handoff.py
+
+from pathlib import Path
+import json,hashlib
+c=Path('paparazzi/models/float_rmat_reorthogonalize');sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();x=json.loads((c/'prepare/source/bindings.json').read_text())
+roles={'prepared_c':c/'prepare/source/float_rmat_reorthogonalize.c','bindings':c/'prepare/source/bindings.json','prepared_types':c/'prepare/source/matrix_types.h','software_sqrt':c/'prepare/source/five_sqrtf.c','target_integer_header':c/'prepare/source/stdint.h','source_extraction':c/'prepare/extraction.json','verification_request':c/'prepare/verification-request.json'}
+outputs=[{'role':r,'path':str(p.relative_to(c)),'sha256':sha(p)}for r,p in roles.items()]
+(c/'prepare/report/manifest.json').write_text(json.dumps({'schema':'five-case-manifest/1','entry':x['entry'],'target':x['target'],'outputs':outputs,'original_function_bodies_unchanged':True},indent=2)+'\n')
+(c/'prepare/handoff.json').write_text(json.dumps({'schema':'five-stage-handoff/1','case_id':x['entry'],'stage':'five-prepare','entry':x['entry'],'status':'passed','target':x['target'],'paths_relative_to':'case','outputs':outputs,'limitations':x['correspondence_obligations'],'cbmc_recheck':{'mode':'none'}},indent=2)+'\n')
+(c/'prepare/report/report.md').write_text('# Preparation: passed\n\nExact original float_rmat_reorthogonalize and static-inline renorm_factor, vector/matrix types and transitive macro closure frozen from Paparazzi abfee3dd56eeab12c528635504a429db3daf409a. Bodies, initializers, threshold branches, mixed precision and sequential writes are unchanged. Upstream snapshots, licenses and definition hashes are retained.\n\nThe actual sqrtf binding is explicitly the concrete frozen repository five_sqrtf C implementation, identical for CBMC and CompCert; no native-libm/correct-rounding theorem. Target syntax, vector/matrix layout and CompCert compilation passed.\n\n[Source](../source/float_rmat_reorthogonalize.c), [bindings](../source/bindings.json), [extraction](../extraction.json), [manifest](manifest.json), [costs](costs.json).\n')
+
+PREPARE_SCRIPT /home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/prepare/report/evidence/telemetry/20261128T040448-04f3e986be/five-prepare/evidence/002-freeze-original-functions-and-transitive-macros.py
+
+from pathlib import Path
+import re,json,hashlib,shutil
+root=Path.cwd();c=root/'paparazzi/models/float_rmat_reorthogonalize';p=c/'prepare/source';p.mkdir(parents=True)
+prev=root/'paparazzi/models/float_quat_of_rmat'
+u=root/'paparazzi/models/float_quat_comp_norm_shortest/prepare/report/evidence/upstream/sw/airborne/math'
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+snap=c/'prepare/report/evidence/upstream/sw/airborne/math';snap.mkdir(parents=True)
+for fn in ['pprz_algebra_float.c','pprz_algebra_float.h','pprz_algebra.h']:shutil.copyfile(u/fn,snap/fn)
+src=(u/'pprz_algebra_float.c').read_text();hdr=(u/'pprz_algebra_float.h').read_text()
+license=src[src.index('/*'):src.index('*/')+2]
+defs=[]
+for name in ['renorm_factor','float_rmat_reorthogonalize']:
+ a=src.index(('static inline float 'if name=='renorm_factor'else'float ')+name+'(');b=src.index('\n}',a)+2;defs.append(src[a:b])
+types=[re.search(r'struct '+n+r'\s*\{.*?\};',hdr,re.S).group()for n in ['FloatVect3','FloatRMat']]
+macros={}
+for fn in ['pprz_algebra.h','pprz_algebra_float.h']:
+ lines=(u/fn).read_text().splitlines(keepends=True);i=0
+ while i<len(lines):
+  chunk=lines[i];i+=1;m=re.match(r'#define\s+(\w+)',chunk)
+  if not m:continue
+  while chunk.rstrip('\n\r').endswith('\\') and i<len(lines):chunk+=lines[i];i+=1
+  macros[m.group(1)]=chunk.rstrip('\n')
+needed=set();todo=[]
+for body in defs:todo+=re.findall(r'\b[A-Z][A-Z0-9_]+\b',body)
+while todo:
+ n=todo.pop()
+ if n not in macros or n in needed:continue
+ needed.add(n);todo+=re.findall(r'\b[A-Z][A-Z0-9_]+\b',macros[n].split(None,2)[-1])
+selected=[macros[n]for n in macros if n in needed]
+(p/'matrix_types.h').write_text(license+'\n#ifndef FIVE_REORTH_TYPES\n#define FIVE_REORTH_TYPES\n'+'\n\n'.join(types+selected)+'\n#endif\n')
+for fn in ['five_sqrtf.c','stdint.h','COPYING.upstream']:shutil.copyfile(prev/'prepare/source'/fn,p/fn)
+(p/'float_rmat_reorthogonalize.c').write_text(license+'\n#include "matrix_types.h"\n#include "five_sqrtf.c"\n#define sqrtf five_sqrtf\n'+'\n\n'.join(defs)+'\n#undef sqrtf\n')
+req=json.loads(Path('/tmp/five-reorth-state.json').read_text())['request'];(c/'workflow-request.json').write_text(json.dumps(req,indent=2)+'\n')
+old=json.loads((prev/'prepare/source/bindings.json').read_text())
+x={k:old[k]for k in ['schema','c_dialect','target','preprocessor_arguments','compilation_options','external_call_bindings','correspondence_obligations']}
+x.update({'entry':'float_rmat_reorthogonalize','entry_signature':'float float_rmat_reorthogonalize(struct FloatRMat *rm)','source':'prepare/source/float_rmat_reorthogonalize.c','sha256':sha(p/'float_rmat_reorthogonalize.c'),'prepared_source':{'path':'prepare/source/float_rmat_reorthogonalize.c','sha256':sha(p/'float_rmat_reorthogonalize.c')},'original_sources':[{'path':str((snap/fn).relative_to(c)),'sha256':sha(snap/fn),'upstream_repository':'https://github.com/paparazzi/paparazzi','upstream_commit':'abfee3dd56eeab12c528635504a429db3daf409a','upstream_path':'sw/airborne/math/'+fn}for fn in ['pprz_algebra_float.c','pprz_algebra_float.h','pprz_algebra.h']],'dependencies':[{'path':'prepare/source/'+fn,'sha256':sha(p/fn)}for fn in ['matrix_types.h','five_sqrtf.c','stdint.h']],'call_closure':{'entry':'float_rmat_reorthogonalize','function_definitions':['float_rmat_reorthogonalize','renorm_factor','five_sqrtf'],'external_calls_after_preparation':[],'function_pointers':[],'globals':[],'complete_for_selected_binding':True,'runtime_branches':'Original renorm thresholds/short-circuit conditions and all concrete sqrt branches retained.'},'external_environment':[],'input_restrictions_added':[],'unresolved_dependencies':[]})
+ex={'schema':'five-source-extraction/1','definitions':dict(zip(['renorm_factor','float_rmat_reorthogonalize'],[hashlib.sha256(v.encode()).hexdigest()for v in defs])),'types':dict(zip(['FloatVect3','FloatRMat'],[hashlib.sha256(v.encode()).hexdigest()for v in types])),'macros':sorted(needed),'macro_definition_sha256':{n:hashlib.sha256(macros[n].encode()).hexdigest()for n in sorted(needed)},'body_transformations':[],'external_binding':'Original sqrtf explicitly bound to unchanged repository five_sqrtf; no native-libm/correct-rounding theorem.'}
+(c/'prepare/extraction.json').write_text(json.dumps(ex,indent=2)+'\n');x['extraction']={'path':'prepare/extraction.json','sha256':sha(c/'prepare/extraction.json')}
+(p/'bindings.json').write_text(json.dumps(x,indent=2)+'\n')
+req['target']=x['target'];(c/'prepare/verification-request.json').write_text(json.dumps(req,indent=2)+'\n')
+(c/'prepare/report/evidence/layout.c').write_text('#include <stddef.h>\n#include "../../source/matrix_types.h"\n_Static_assert(sizeof(void*)==8,"ptr");\n_Static_assert(sizeof(float)==4 && sizeof(double)==8,"float");\n_Static_assert(sizeof(struct FloatVect3)==12 && _Alignof(struct FloatVect3)==4,"vec");\n_Static_assert(sizeof(struct FloatRMat)==36 && _Alignof(struct FloatRMat)==4,"matrix");\n_Static_assert(offsetof(struct FloatVect3,z)==8,"z");\n')
+print('MACROS',sorted(needed));print('SOURCE_SHA',x['sha256'])
+
+PREPARE_SCRIPT /home/yangfp/five/paparazzi/models/float_rmat_reorthogonalize/prepare/report/evidence/telemetry/20261128T040448-04f3e986be/five-prepare/evidence/001-inspect-original-source-and-macro-closure.py
+
+from pathlib import Path
+import re
+root=Path.cwd()
+for p in [Path('/AGENTS.md'),Path('/home/AGENTS.md'),Path('/home/yangfp/AGENTS.md'),root/'AGENTS.md',root/'paparazzi/AGENTS.md',root/'paparazzi/models/AGENTS.md']:
+ if p.exists():print('INSTRUCTIONS',str(p),p.read_text())
+u=root/'paparazzi/models/float_quat_comp_norm_shortest/prepare/report/evidence/upstream/sw/airborne/math'
+s=(u/'pprz_algebra_float.c').read_text()
+for name in ['renorm_factor','float_rmat_reorthogonalize']:
+ a=s.index(('static inline float 'if name=='renorm_factor'else'float ')+name+'(');b=s.index('\n}',a)+2;print(s[a:b])
+for fn in ['pprz_algebra_float.h','pprz_algebra.h']:
+ s=(u/fn).read_text()
+ for name in ['FloatVect3','FloatRMat']:
+  m=re.search(r'struct '+name+r'\s*\{.*?\};',s,re.S)
+  if m:print(fn,m.group())
+ lines=s.splitlines();i=0
+ while i<len(lines):
+  line=lines[i];i+=1
+  if re.match(r'#define\s+(VECT3_DOT_PRODUCT|VECT3_SUM_SCALED|VECT3_CROSS_PRODUCT|VECT3_NORM2|MAT33_ROW_VECT3_SMUL|RMAT_ELMT)\b',line):
+   chunk=[line]
+   while chunk[-1].endswith('\\') and i<len(lines):chunk.append(lines[i]);i+=1
+   print(fn,'\n'.join(chunk))
+
+BINDINGS {
+  "schema": "five-source-bindings/1",
+  "c_dialect": "C99",
+  "target": {
+    "semantics": "CompCert Csem/Cexec",
+    "version": "3.17",
+    "arch": "x86",
+    "model": "64",
+    "bitsize": 64,
+    "abi": "standard",
+    "system": "linux",
+    "endianness": "little",
+    "float32": "IEEE754 binary32",
+    "rounding": "round-to-nearest-ties-to-even",
+    "integer_model": "LP64; unsigned int=32, unsigned long=64",
+    "nan_policy": "CompCert target policy for ordinary float operations; software sqrt has its own explicit bit-level NaN policy."
+  },
+  "preprocessor_arguments": [
+    "-Iprepare/source"
+  ],
+  "compilation_options": {
+    "gcc": [
+      "-std=c99",
+      "-m64",
+      "-fno-fast-math",
+      "-ffp-contract=off"
+    ],
+    "compcert": [
+      "-O0"
+    ],
+    "source_semantics": "No fast-math, reassociation or replacement of float division by reciprocal multiplication."
+  },
+  "external_call_bindings": [
+    {
+      "original": "sqrtf",
+      "actual": "five_sqrtf",
+      "kind": "explicit fixed internal C implementation",
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b",
+      "provenance": {
+        "repository": "https://github.com/taylor-swift-13/FIVE",
+        "source_path": "paparazzi/models/gh_update_ref_from_speed_sp/prepare/source/five_sqrtf.c",
+        "source_commit": "93a135b3ca7d1c256931a20a242d9872437181a5",
+        "source_git_blob": "f849fe325554b32f74bfff3719bab8b5200c8094"
+      },
+      "implementation_verified": false,
+      "correspondence": "No original-libm/IEEE correct-rounding equivalence theorem is claimed. The same actual prepared C must feed CBMC and CompCert."
+    }
+  ],
+  "correspondence_obligations": [
+    "The software square-root binding is a selected C implementation, not the unrecovered original firmware libm implementation. No original-libm equivalence or correctly-rounded IEEE accuracy theorem has been proved.",
+    "No theorem transfers this extracted external entry to the complete firmware translation unit or to GCC/ARM/native hardware.",
+    "Software sqrt union bit interpretation is target-specific; no errno, floating exception flags, dynamic rounding modes or trap behavior is modeled.",
+    "The retained repository software sqrt fixture has no separate license notice; its bytes and repository provenance are preserved without inventing a license."
+  ],
+  "entry": "float_rmat_reorthogonalize",
+  "entry_signature": "float float_rmat_reorthogonalize(struct FloatRMat *rm)",
+  "source": "prepare/source/float_rmat_reorthogonalize.c",
+  "sha256": "a559d47b10cf26b3a2a84de44b8b27ffe305ae315d494acac96234acfd5c01b5",
+  "prepared_source": {
+    "path": "prepare/source/float_rmat_reorthogonalize.c",
+    "sha256": "a559d47b10cf26b3a2a84de44b8b27ffe305ae315d494acac96234acfd5c01b5"
+  },
+  "original_sources": [
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.c",
+      "sha256": "68f0476a5cdfef046f71e11eed7146aef2e14d9ed2d2f3a140bd8f5c46b39c00",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.c"
+    },
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra_float.h",
+      "sha256": "1c45e4b375367a80d0d77027b3344ccfad8ff48f4e82072beab03f66dd3abe3b",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra_float.h"
+    },
+    {
+      "path": "prepare/report/evidence/upstream/sw/airborne/math/pprz_algebra.h",
+      "sha256": "f2d2b6e61304f2d43994650a0bc3d4e8480506e926739919a015a8c61eac62f0",
+      "upstream_repository": "https://github.com/paparazzi/paparazzi",
+      "upstream_commit": "abfee3dd56eeab12c528635504a429db3daf409a",
+      "upstream_path": "sw/airborne/math/pprz_algebra.h"
+    }
+  ],
+  "dependencies": [
+    {
+      "path": "prepare/source/matrix_types.h",
+      "sha256": "3e26b1ca2cfe8de971e9699e0c4fad2ac6dbf0dadd34c9652cdc1dfcc532978b"
+    },
+    {
+      "path": "prepare/source/five_sqrtf.c",
+      "sha256": "ba19f7684dc74b1e279c00e57cb9afe974d3e904f849397c990e7b7f49b6918b"
+    },
+    {
+      "path": "prepare/source/stdint.h",
+      "sha256": "0c741062bef3d518d0b0d5cbafb734c1bd143e7d4be71e415801c2efc9947817"
+    }
+  ],
+  "call_closure": {
+    "entry": "float_rmat_reorthogonalize",
+    "function_definitions": [
+      "float_rmat_reorthogonalize",
+      "renorm_factor",
+      "five_sqrtf"
+    ],
+    "external_calls_after_preparation": [],
+    "function_pointers": [],
+    "globals": [],
+    "complete_for_selected_binding": true,
+    "runtime_branches": "Original renorm thresholds/short-circuit conditions and all concrete sqrt branches retained."
+  },
+  "external_environment": [],
+  "input_restrictions_added": [],
+  "unresolved_dependencies": [],
+  "extraction": {
+    "path": "prepare/extraction.json",
+    "sha256": "d9ba131262044181a2597ce2af9a85280c524a527477f119a49842647ebb15e8"
+  }
+}
+
